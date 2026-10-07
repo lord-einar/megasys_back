@@ -1,4 +1,5 @@
 import solicitudAsignacionService from '../services/solicitudAsignacionService.js';
+import solicitudAsignacionLookupService from '../services/solicitudAsignacionLookupService.js';
 import roleService from '../../auth/services/roleService.js';
 import { success, error, paginated } from '../../../shared/utils/response.js';
 import logger from '../../../shared/utils/logger.js';
@@ -28,7 +29,7 @@ const buildContexto = (req) => ({
 class SolicitudAsignacionController {
   lookupPersonal = async (req, res) => {
     try {
-      const items = await solicitudAsignacionService.lookupPersonal(req.query);
+      const items = await solicitudAsignacionLookupService.lookupPersonal(req.query);
       return success(res, items);
     } catch (err) {
       logger.error('Error en lookup de personal para solicitudes de asignación:', err);
@@ -38,7 +39,7 @@ class SolicitudAsignacionController {
 
   lookupInventarioDisponible = async (req, res) => {
     try {
-      const items = await solicitudAsignacionService.lookupInventarioDisponible(req.query);
+      const items = await solicitudAsignacionLookupService.lookupInventarioDisponible(req.query);
       return success(res, items);
     } catch (err) {
       logger.error('Error en lookup de inventario disponible:', err);
@@ -169,7 +170,7 @@ class SolicitudAsignacionController {
 
   lookupSoporte = async (req, res) => {
     try {
-      const items = await solicitudAsignacionService.lookupSoporte();
+      const items = await solicitudAsignacionLookupService.lookupSoporte();
       return success(res, items);
     } catch (err) {
       logger.error('Error en lookup de soporte:', err);
