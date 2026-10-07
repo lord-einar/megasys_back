@@ -108,6 +108,35 @@ class SolicitudAsignacionService {
     throw new Error('Solo Infraestructura, RRHH o Compras pueden crear solicitudes de asignación');
   }
 
+  // Reglas de reposición: el equipo actual es obligatorio, debe estar asignado
+  // al beneficiario y ser del tipo solicitado; en robo se exige saber si hubo denuncia.
+  async validarDatosReposicion({ tipo_equipo, motivo, beneficiario_personal_id, inventario_anterior_id, denuncia_presentada }, transaction) {
+    if (MOTIVOS_REPOSICION.includes(motivo)) {
+      if (!inventario_anterior_id) {
+        throw new Error('Para una reposición es obligatorio indicar el equipo actual del beneficiario');
+      }
+      const asignacion = await AsignacionInventario.findOne({
+        where: { inventario_id: inventario_anterior_id, personal_id: beneficiario_personal_id, activo: true },
+        transaction
+      });
+      if (!asignacion) throw new Error('El equipo indicado no está asignado actualmente al beneficiario');
+
+      const inv = await Inventario.findByPk(inventario_anterior_id, {
+        include: [{ model: TipoArticulo, as: 'tipoArticulo' }],
+        transaction
+      });
+      if (!tipoArticuloCoincide(tipo_equipo, inv?.tipoArticulo?.nombre)) {
+        throw new Error('El tipo del equipo actual no coincide con el tipo de equipo solicitado');
+      }
+    } else if (inventario_anterior_id) {
+      throw new Error('inventario_anterior_id solo aplica a reposiciones');
+    }
+
+    if (motivo === 'reposicion_robo' && (denuncia_presentada === null || denuncia_presentada === undefined)) {
+      throw new Error('Para reposición por robo debe indicarse si se presentó denuncia');
+    }
+  }
+
   async listar(filtros = {}, paginacion = {}) {
     const where = {};
     const { estado, tipo_equipo, motivo, beneficiario_personal_id, desde, hasta, q } = filtros;
@@ -268,29 +297,9 @@ class SolicitudAsignacionService {
     }
 
     const esReposicion = MOTIVOS_REPOSICION.includes(motivo);
-
-    if (esReposicion) {
-      if (!inventario_anterior_id) {
-        throw new Error('Para una reposición es obligatorio indicar el equipo actual del beneficiario');
-      }
-      const asignacion = await AsignacionInventario.findOne({
-        where: { inventario_id: inventario_anterior_id, personal_id: beneficiario_personal_id, activo: true }
-      });
-      if (!asignacion) throw new Error('El equipo indicado no está asignado actualmente al beneficiario');
-
-      const inv = await Inventario.findByPk(inventario_anterior_id, {
-        include: [{ model: TipoArticulo, as: 'tipoArticulo' }]
-      });
-      if (!tipoArticuloCoincide(tipo_equipo, inv?.tipoArticulo?.nombre)) {
-        throw new Error('El tipo del equipo actual no coincide con el tipo de equipo solicitado');
-      }
-    } else {
-      if (inventario_anterior_id) throw new Error('inventario_anterior_id solo aplica a reposiciones');
-    }
-
-    if (motivo === 'reposicion_robo' && (denuncia_presentada === null || denuncia_presentada === undefined)) {
-      throw new Error('Para reposición por robo debe indicarse si se presentó denuncia');
-    }
+    await this.validarDatosReposicion({
+      tipo_equipo, motivo, beneficiario_personal_id, inventario_anterior_id, denuncia_presentada
+    });
 
     const solicitante = await this.resolverPersonal(contexto.email);
     const solicitante_grupo = this.determinarSolicitanteGrupo(contexto.roleAnalysis);
@@ -349,16 +358,6 @@ class SolicitudAsignacionService {
         throw new Error('No se puede editar una solicitud que ya tiene equipo asignado');
       }
 
-      // No permitir cambiar el tipo de equipo si ya hay un equipo asignado
-      // (quedaría inconsistente con el inventario en uso).
-      if (
-        payload.tipo_equipo &&
-        payload.tipo_equipo !== s.tipo_equipo &&
-        s.inventario_asignado_id
-      ) {
-        throw new Error('No se puede cambiar el tipo de equipo mientras haya un equipo asignado. Liberá el equipo primero.');
-      }
-
       // Validar beneficiario si cambia
       if (payload.beneficiario_personal_id && payload.beneficiario_personal_id !== s.beneficiario_personal_id) {
         const beneficiario = await Personal.findByPk(payload.beneficiario_personal_id, { transaction: t });
@@ -371,11 +370,17 @@ class SolicitudAsignacionService {
       const motivoFinal = payload.motivo || s.motivo;
       const esReposicion = MOTIVOS_REPOSICION.includes(motivoFinal);
 
+      // Los campos que dependen del motivo se limpian aunque no vengan en el
+      // payload, para no dejar un equipo anterior o una denuncia huérfanos.
+      const cambios = { ...payload };
+      if (!esReposicion) cambios.inventario_anterior_id = null;
+      if (motivoFinal !== 'reposicion_robo') cambios.denuncia_presentada = null;
+
       // Construir diff de campos que efectivamente cambian
       const diff = {};
       for (const campo of CAMPOS_EDITABLES) {
-        if (!(campo in payload)) continue;
-        let nuevoValor = payload[campo];
+        if (!(campo in cambios)) continue;
+        let nuevoValor = cambios[campo];
 
         if (campo === 'inventario_anterior_id') {
           nuevoValor = esReposicion ? (nuevoValor || null) : null;
@@ -393,6 +398,19 @@ class SolicitudAsignacionService {
 
       if (Object.keys(diff).length === 0) {
         throw new Error('No hay cambios para guardar');
+      }
+
+      // Solo se revalida si cambió algo que afecta la reposición (editar la
+      // descripción no debe fallar porque el equipo anterior ya se devolvió).
+      const CAMPOS_REPOSICION = ['tipo_equipo', 'motivo', 'beneficiario_personal_id', 'inventario_anterior_id', 'denuncia_presentada'];
+      if (CAMPOS_REPOSICION.some(c => c in diff)) {
+        await this.validarDatosReposicion({
+          tipo_equipo: s.tipo_equipo,
+          motivo: s.motivo,
+          beneficiario_personal_id: s.beneficiario_personal_id,
+          inventario_anterior_id: s.inventario_anterior_id,
+          denuncia_presentada: s.denuncia_presentada
+        }, t);
       }
 
       const actor = await this.resolverPersonal(contexto.email);
@@ -627,16 +645,21 @@ class SolicitudAsignacionService {
         throw new Error(`No se puede asignar equipo desde el estado ${s.estado}`);
       }
 
+      // Lock sin include (FOR UPDATE no admite el lado nullable de un LEFT JOIN):
+      // dos solicitudes no pueden tomar el mismo equipo a la vez.
       const inventario = await Inventario.findByPk(inventario_id, {
-        include: [{ model: TipoArticulo, as: 'tipoArticulo' }],
-        transaction: t
+        transaction: t,
+        lock: t.LOCK.UPDATE
       });
       if (!inventario) throw new Error('Equipo de inventario no encontrado');
       if (!inventario.activo) throw new Error('El equipo no está activo');
       if (inventario.estado !== 'disponible') throw new Error(`El equipo no está disponible (estado: ${inventario.estado})`);
 
-      if (!tipoArticuloCoincide(s.tipo_equipo, inventario.tipoArticulo?.nombre)) {
-        throw new Error(`El equipo seleccionado es ${inventario.tipoArticulo?.nombre} pero la solicitud es de ${etiquetaTipoEquipo(s.tipo_equipo)}`);
+      const tipoArticulo = inventario.tipo_articulo_id
+        ? await TipoArticulo.findByPk(inventario.tipo_articulo_id, { transaction: t })
+        : null;
+      if (!tipoArticuloCoincide(s.tipo_equipo, tipoArticulo?.nombre)) {
+        throw new Error(`El equipo seleccionado es ${tipoArticulo?.nombre} pero la solicitud es de ${etiquetaTipoEquipo(s.tipo_equipo)}`);
       }
 
       if (actorEsCompras) {
@@ -812,27 +835,23 @@ class SolicitudAsignacionService {
 
   async generarRemito(id, { tecnico_id } = {}, contexto) {
     return sequelize.transaction(async (t) => {
-      const s = await SolicitudAsignacion.findByPk(id, {
-        include: [
-          {
-            model: Inventario,
-            as: 'inventarioAsignado',
-            include: [{ model: Sede, as: 'sedePrincipal' }]
-          },
-          { model: Personal, as: 'beneficiario' }
-        ],
-        transaction: t
-      });
+      // Lock sin include: un doble clic no puede generar dos remitos.
+      const s = await SolicitudAsignacion.findByPk(id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!s) throw new Error('Solicitud no encontrada');
       if (!ESTADOS_GENERAR_REMITO.includes(s.estado)) {
         throw new Error(`No se puede generar remito desde el estado ${s.estado}`);
       }
       if (s.remito_id) throw new Error('La solicitud ya tiene un remito generado');
-      if (!s.inventarioAsignado) throw new Error('La solicitud no tiene equipo asignado');
-      if (!s.inventarioAsignado.sede_id) {
+
+      const [inventarioAsignado, beneficiario] = await Promise.all([
+        s.inventario_asignado_id ? Inventario.findByPk(s.inventario_asignado_id, { transaction: t }) : null,
+        Personal.findByPk(s.beneficiario_personal_id, { transaction: t })
+      ]);
+      if (!inventarioAsignado) throw new Error('La solicitud no tiene equipo asignado');
+      if (!inventarioAsignado.sede_id) {
         throw new Error('El equipo asignado no tiene sede definida. Actualizá la sede del equipo en inventario antes de generar el remito.');
       }
-      if (!s.beneficiario?.sede_id) {
+      if (!beneficiario?.sede_id) {
         throw new Error('El beneficiario no tiene sede principal asignada.');
       }
 
@@ -848,8 +867,8 @@ class SolicitudAsignacionService {
       const remito = await Remito.create({
         numero_remito,
         fecha: new Date(),
-        sede_origen_id: s.inventarioAsignado.sede_id,
-        sede_destino_id: s.beneficiario.sede_id,
+        sede_origen_id: inventarioAsignado.sede_id,
+        sede_destino_id: beneficiario.sede_id,
         solicitante_id: s.beneficiario_personal_id,
         tecnico_asignado_id: tecnico_id || null,
         generado_desde_solicitud_asignacion: true,
@@ -927,17 +946,20 @@ class SolicitudAsignacionService {
       const s = await SolicitudAsignacion.findByPk(id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!s) throw new Error('Solicitud no encontrada');
 
-      const grupoActor = contexto.roleAnalysis?.hasInfraestructura ? 'infraestructura'
-        : contexto.roleAnalysis?.hasRRHH ? 'rrhh'
-        : null;
-
-      if (s.estado === 'pendiente_infra' && grupoActor !== 'infraestructura') {
-        throw new Error('Solo Infraestructura puede rechazar en este estado');
-      }
-      if (s.estado === 'pendiente_rrhh' && grupoActor !== 'rrhh') {
-        throw new Error('Solo RRHH puede rechazar en este estado');
-      }
-      if (!['pendiente_infra', 'pendiente_rrhh'].includes(s.estado)) {
+      // El grupo que rechaza lo define el estado: un usuario en Infra y RRHH
+      // rechaza como Infra en pendiente_infra y como RRHH en pendiente_rrhh.
+      let grupoActor;
+      if (s.estado === 'pendiente_infra') {
+        if (!contexto.roleAnalysis?.hasInfraestructura) {
+          throw new Error('Solo Infraestructura puede rechazar en este estado');
+        }
+        grupoActor = 'infraestructura';
+      } else if (s.estado === 'pendiente_rrhh') {
+        if (!contexto.roleAnalysis?.hasRRHH) {
+          throw new Error('Solo RRHH puede rechazar en este estado');
+        }
+        grupoActor = 'rrhh';
+      } else {
         throw new Error(`No se puede rechazar desde el estado ${s.estado}`);
       }
 
