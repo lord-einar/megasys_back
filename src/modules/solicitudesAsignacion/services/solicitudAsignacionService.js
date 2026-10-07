@@ -11,10 +11,10 @@ import {
   TipoArticulo,
   Sede,
   Remito,
-  RemitoDetalle,
   sequelize
 } from '../../../models/index.js';
 import logger from '../../../shared/utils/logger.js';
+import remitoService from '../../remitos/services/remitoService.js';
 import stockAlertService from './stockAlertService.js';
 import solicitudAsignacionNotificationService from './solicitudAsignacionNotificationService.js';
 import { TIPO_EQUIPO_TO_TIPO_ARTICULO, tipoArticuloCoincide, etiquetaTipoEquipo } from '../../../shared/constants/tipoEquipo.js';
@@ -572,30 +572,12 @@ class SolicitudAsignacionService {
       throw new Error('El beneficiario no tiene sede principal asignada.');
     }
 
-    const [seqRow] = await sequelize.query(
-      "SELECT NEXTVAL('remito_numero_seq') AS numero",
-      { type: Sequelize.QueryTypes.SELECT, transaction: t }
-    );
-    const year = new Date().getFullYear();
-    const numero_remito = `REM-${year}-${String(seqRow.numero).padStart(3, '0')}`;
-
-    const remito = await Remito.create({
-      numero_remito,
-      fecha: new Date(),
-      sede_origen_id: inventario.sede_id,
-      sede_destino_id: beneficiario.sede_id,
-      solicitante_id: solicitud.beneficiario_personal_id,
-      tecnico_asignado_id: null,
+    const remito = await remitoService.crearDesdeSolicitudAsignacion({
+      inventario,
+      beneficiario,
       estado: 'borrador',
-      generado_desde_solicitud_asignacion: true,
       observaciones: `Borrador generado desde solicitud ${solicitud.getCodigo()} - ${solicitud.tipo_equipo} - ${(solicitud.motivo || '').replaceAll('_', ' ')}`
-    }, { transaction: t });
-
-    await RemitoDetalle.create({
-      remito_id: remito.id,
-      inventario_id: solicitud.inventario_asignado_id,
-      es_prestamo: false
-    }, { transaction: t });
+    }, t);
 
     solicitud.remito_id = remito.id;
     solicitud.estado = 'remito_generado';
@@ -607,7 +589,7 @@ class SolicitudAsignacionService {
       actor_personal_id: actor.id,
       actor_grupo: actorGrupo,
       comentario: 'Borrador generado al completarse la asignación de Compras y las aprobaciones de Infra y RRHH',
-      diff: { remito_id: remito.id, numero_remito, estado_remito: 'borrador' }
+      diff: { remito_id: remito.id, numero_remito: remito.numero_remito, estado_remito: 'borrador' }
     }, { transaction: t });
 
     return remito;
@@ -856,29 +838,12 @@ class SolicitudAsignacionService {
 
       const actor = await this.resolverPersonal(contexto.email);
 
-      const [seqRow] = await sequelize.query(
-        "SELECT NEXTVAL('remito_numero_seq') AS numero",
-        { type: Sequelize.QueryTypes.SELECT, transaction: t }
-      );
-      const year = new Date().getFullYear();
-      const numero_remito = `REM-${year}-${String(seqRow.numero).padStart(3, '0')}`;
-
-      const remito = await Remito.create({
-        numero_remito,
-        fecha: new Date(),
-        sede_origen_id: inventarioAsignado.sede_id,
-        sede_destino_id: beneficiario.sede_id,
-        solicitante_id: s.beneficiario_personal_id,
-        tecnico_asignado_id: tecnico_id || null,
-        generado_desde_solicitud_asignacion: true,
+      const remito = await remitoService.crearDesdeSolicitudAsignacion({
+        inventario: inventarioAsignado,
+        beneficiario,
+        tecnicoId: tecnico_id || null,
         observaciones: `Solicitud ${s.getCodigo()} — ${s.tipo_equipo} — ${(s.motivo || '').replaceAll('_', ' ')}`
-      }, { transaction: t });
-
-      await RemitoDetalle.create({
-        remito_id: remito.id,
-        inventario_id: s.inventario_asignado_id,
-        es_prestamo: false
-      }, { transaction: t });
+      }, t);
 
       s.remito_id = remito.id;
       // Si el equipo ya se entregó, 'finalizada' es terminal y no se pisa: el
@@ -892,10 +857,10 @@ class SolicitudAsignacionService {
         actor_personal_id: actor.id,
         actor_grupo: 'infraestructura',
         comentario: s.estado === 'finalizada' ? 'Remito generado sobre una entrega ya realizada' : null,
-        diff: { remito_id: remito.id, numero_remito }
+        diff: { remito_id: remito.id, numero_remito: remito.numero_remito }
       }, { transaction: t });
 
-      logger.info('Remito generado desde solicitud', { solicitud: s.getCodigo(), numero_remito });
+      logger.info('Remito generado desde solicitud', { solicitud: s.getCodigo(), numero_remito: remito.numero_remito });
       return s;
     });
   }

@@ -35,6 +35,10 @@ const modelsPath = resolve(__dirname, '../../../models/index.js');
 const notificationPath = resolve(__dirname, '../../../modules/solicitudesAsignacion/services/solicitudAsignacionNotificationService.js');
 const stockAlertPath = resolve(__dirname, '../../../modules/solicitudesAsignacion/services/stockAlertService.js');
 const loggerPath = resolve(__dirname, '../../../shared/utils/logger.js');
+const auditServicePath = resolve(__dirname, '../../../shared/services/auditService.js');
+// Dependencias de infraestructura de remitoService (mails, PDF, tokens): sin efectos en tests
+const infraestructuraPaths = ['emailService', 'pdfService', 'tokenService']
+  .map(n => resolve(__dirname, `../../../shared/services/${n}.js`));
 const servicePath = resolve(__dirname, '../../../modules/solicitudesAsignacion/services/solicitudAsignacionService.js');
 
 await jest.unstable_mockModule(modelsPath, () => conTodosLosModelos({
@@ -68,6 +72,14 @@ await jest.unstable_mockModule(notificationPath, () => ({
 await jest.unstable_mockModule(stockAlertPath, () => ({
   default: { checkYNotificar: jest.fn(() => Promise.resolve()) }
 }));
+
+await jest.unstable_mockModule(auditServicePath, () => ({
+  default: { registrarAccion: jest.fn(() => Promise.resolve({})) }
+}));
+
+for (const ruta of infraestructuraPaths) {
+  await jest.unstable_mockModule(ruta, () => ({ default: {} }));
+}
 
 await jest.unstable_mockModule(loggerPath, () => ({
   default: { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() }

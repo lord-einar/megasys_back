@@ -70,6 +70,38 @@ class RemitoService {
   }
 
   /**
+   * Crea el remito de una solicitud de asignación: un único equipo, sin préstamo,
+   * de la sede del equipo a la sede principal del beneficiario. Corre dentro de la
+   * transacción del workflow y no genera PDF ni mails (eso ocurre al preparar el
+   * remito desde el módulo Remitos). Las validaciones de sede las hace el caller.
+   * @param {Object} datos - { inventario, beneficiario, tecnicoId, estado, observaciones }
+   * @param {Object} transaction - transacción del workflow
+   */
+  async crearDesdeSolicitudAsignacion({ inventario, beneficiario, tecnicoId = null, estado, observaciones }, transaction) {
+    const numero_remito = await this.generarNumeroRemito(transaction);
+
+    const remito = await Remito.create({
+      numero_remito,
+      fecha: new Date(),
+      sede_origen_id: inventario.sede_id,
+      sede_destino_id: beneficiario.sede_id,
+      solicitante_id: beneficiario.id,
+      tecnico_asignado_id: tecnicoId,
+      generado_desde_solicitud_asignacion: true,
+      observaciones,
+      ...(estado ? { estado } : {})
+    }, { transaction });
+
+    await RemitoDetalle.create({
+      remito_id: remito.id,
+      inventario_id: inventario.id,
+      es_prestamo: false
+    }, { transaction });
+
+    return remito;
+  }
+
+  /**
    * Validar que inventario existe, está activo y disponible
    */
   async validarInventarioDisponible(inventarioId, sedeId) {
