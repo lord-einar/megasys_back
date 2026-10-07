@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { Op, Sequelize } from 'sequelize';
-import { Personal, Inventario, CategoriaEquipo, TipoArticulo } from '../../../models/index.js';
+import { Inventario, CategoriaEquipo, TipoArticulo } from '../../../models/index.js';
+import destinatariosService from '../../../shared/services/destinatariosService.js';
 import emailService from '../../../shared/services/emailService.js';
 import logger from '../../../shared/utils/logger.js';
 import { tipoArticuloCoincide } from '../../../shared/constants/tipoEquipo.js';
@@ -121,11 +122,7 @@ class StockAlertDiarioService {
 
   // ── Envía mail a Infra con link de confirmación ───────────────────────────
   async enviarAlertaInfra(alerta) {
-    const infraPersonal = await Personal.findAll({
-      where: { activo: true, privilegio_app: 'super_admin' },
-      attributes: ['email']
-    });
-    const to = [...new Set(infraPersonal.map(p => p.email).filter(Boolean))];
+    const to = await destinatariosService.porArea('infraestructura');
     if (!to.length) { logger.warn('StockAlertDiario: sin destinatarios Infra'); return; }
 
     const token = this.generarToken({
@@ -176,11 +173,7 @@ class StockAlertDiarioService {
   async notificarCompras(token) {
     const alerta = this.verificarToken(token);
 
-    const comprasPersonal = await Personal.findAll({
-      where: { activo: true, privilegio_app: 'compras' },
-      attributes: ['email', 'nombre', 'apellido']
-    });
-    const to = [...new Set(comprasPersonal.map(p => p.email).filter(Boolean))];
+    const to = await destinatariosService.porArea('compras');
     if (!to.length) throw new Error('No hay personas con perfil Compras para notificar');
 
     const asunto = `📦 Solicitud de reposición: ${alerta.categoria_nombre} (${alerta.tipo})`;

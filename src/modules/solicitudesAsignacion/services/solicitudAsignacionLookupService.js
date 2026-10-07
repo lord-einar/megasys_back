@@ -4,6 +4,7 @@
 import { Op } from 'sequelize';
 import { CategoriaEquipo, Inventario, Personal, Rol, Sede, TipoArticulo } from '../../../models/index.js';
 import { TIPO_EQUIPO_TO_TIPO_ARTICULO, tipoArticuloCoincide } from '../../../shared/constants/tipoEquipo.js';
+import destinatariosService from '../../../shared/services/destinatariosService.js';
 
 class SolicitudAsignacionLookupService {
   async lookupPersonal({ q = '', limit = 50 } = {}) {
@@ -65,16 +66,17 @@ class SolicitudAsignacionLookupService {
     // celulares). Este lookup es exclusivo de este flujo; "Nuevo remito" usa
     // otro criterio y no se ve afectado.
     const attributes = ['id', 'nombre', 'apellido', 'email'];
+    // Quién es de Compras lo define el grupo de Azure (ADR 0006)
+    const emailsCompras = await destinatariosService.porArea('compras');
     const [tecnicos, compras] = await Promise.all([
       Personal.findAll({
         where: { activo: true },
         include: [{ model: Rol, as: 'rol', where: { nombre: 'Tecnico sede' }, attributes: [] }],
         attributes
       }),
-      Personal.findAll({
-        where: { activo: true, privilegio_app: 'compras' },
-        attributes
-      })
+      emailsCompras.length
+        ? Personal.findAll({ where: { activo: true, email: { [Op.in]: emailsCompras } }, attributes })
+        : []
     ]);
 
     const porId = new Map();
