@@ -16,6 +16,7 @@ import {
 import logger from '../../../shared/utils/logger.js';
 import remitoService from '../../remitos/services/remitoService.js';
 import asignacionInventarioService from '../../asignaciones/services/asignacionInventarioService.js';
+import roleService from '../../auth/services/roleService.js';
 import stockAlertService from './stockAlertService.js';
 import solicitudAsignacionNotificationService from './solicitudAsignacionNotificationService.js';
 import { TIPO_EQUIPO_TO_TIPO_ARTICULO, tipoArticuloCoincide, etiquetaTipoEquipo } from '../../../shared/constants/tipoEquipo.js';
@@ -102,9 +103,8 @@ class SolicitudAsignacionService {
   }
 
   determinarSolicitanteGrupo(roleAnalysis) {
-    if (roleAnalysis?.hasInfraestructura) return 'infraestructura';
-    if (roleAnalysis?.hasRRHH) return 'rrhh';
-    if (roleAnalysis?.hasCompras) return 'compras';
+    const grupo = roleService.grupoArea(roleAnalysis);
+    if (grupo) return grupo;
     throw new Error('Solo Infraestructura, RRHH o Compras pueden crear solicitudes de asignación');
   }
 
@@ -413,10 +413,7 @@ class SolicitudAsignacionService {
       }
 
       const actor = await this.resolverPersonal(contexto.email);
-      const grupoActor = contexto.roleAnalysis?.hasInfraestructura ? 'infraestructura'
-        : contexto.roleAnalysis?.hasRRHH ? 'rrhh'
-        : contexto.roleAnalysis?.hasCompras ? 'compras'
-        : 'desconocido';
+      const grupoActor = roleService.grupoArea(contexto.roleAnalysis) ?? 'desconocido';
 
       await s.save({ transaction: t });
 
@@ -845,10 +842,7 @@ class SolicitudAsignacionService {
       }
 
       const actor = await this.resolverPersonal(contexto.email);
-      const grupoActor = contexto.roleAnalysis?.hasInfraestructura ? 'infraestructura'
-        : contexto.roleAnalysis?.hasRRHH ? 'rrhh'
-        : contexto.roleAnalysis?.hasCompras ? 'compras'
-        : 'infraestructura';
+      const grupoActor = roleService.grupoArea(contexto.roleAnalysis) ?? 'infraestructura';
 
       s.cierre_personal_id = actor.id;
       s.cierre_fecha = new Date();
@@ -938,10 +932,7 @@ class SolicitudAsignacionService {
         await this.liberarEquipo(s, t);
       }
 
-      const grupoActor = contexto.roleAnalysis?.hasInfraestructura ? 'infraestructura'
-        : contexto.roleAnalysis?.hasRRHH ? 'rrhh'
-        : contexto.roleAnalysis?.hasCompras ? 'compras'
-        : 'desconocido';
+      const grupoActor = roleService.grupoArea(contexto.roleAnalysis) ?? 'desconocido';
 
       const actor = await this.resolverPersonal(contexto.email);
       s.cancelacion_motivo = motivo.trim();

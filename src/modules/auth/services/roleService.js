@@ -154,6 +154,20 @@ class RoleService {
   }
 
   /**
+   * Área funcional del usuario en los workflows de solicitudes, con prioridad
+   * Infraestructura > RRHH > Compras (quien está en varios grupos actúa como el
+   * primero). Devuelve null si no pertenece a ninguna.
+   * @param {Object} roleAnalysis - resultado de analyzeUserGroups()
+   * @returns {'infraestructura'|'rrhh'|'compras'|null}
+   */
+  grupoArea(roleAnalysis) {
+    if (roleAnalysis?.hasInfraestructura) return 'infraestructura';
+    if (roleAnalysis?.hasRRHH) return 'rrhh';
+    if (roleAnalysis?.hasCompras) return 'compras';
+    return null;
+  }
+
+  /**
    * Obtener rol y permisos completos del usuario (para el frontend)
    */
   getRoleAndPermissions(azureGroups = []) {
