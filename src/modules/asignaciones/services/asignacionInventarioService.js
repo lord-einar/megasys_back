@@ -245,6 +245,7 @@ class AsignacionInventarioService {
       await inventario.save({ transaction });
     }
     await this.cerrarAsignacionActiva({ inventarioId, personalId }, { transaction });
+    return inventario;
   }
 
   /**
@@ -260,6 +261,24 @@ class AsignacionInventarioService {
       await inventario.save({ transaction });
     }
     await this.cerrarAsignacionActiva({ inventarioId, personalId }, { transaction });
+  }
+
+  /**
+   * Auditoría de las operaciones anteriores. Llamar después del commit: nunca lanza
+   * (AuditService registra el error y sigue).
+   * @param {Object} datos - { accion: 'asignar_equipo'|'liberar_equipo', usuarioEmail, inventario, personalId, solicitud, detalle }
+   */
+  async auditarDesdeSolicitud({ accion, usuarioEmail, inventario, personalId, solicitud, detalle = {} }) {
+    const verbo = accion === 'asignar_equipo' ? 'asignado' : 'liberado';
+    await AuditService.registrarAccion({
+      usuario_email: usuarioEmail,
+      modulo: 'asignaciones',
+      accion,
+      recurso: 'Inventario',
+      recurso_id: inventario.id,
+      descripcion: `${descripcionEquipo(inventario)} ${verbo} por la solicitud ${solicitud.getCodigo()}`,
+      valores_nuevos: { solicitud_id: solicitud.id, personal_id: personalId, ...detalle }
+    });
   }
 
   /**

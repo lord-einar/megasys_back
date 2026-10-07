@@ -97,6 +97,7 @@ const {
 } = await import(modelsPath);
 const { default: notificaciones } = await import(notificationPath);
 const { default: stockAlertService } = await import(stockAlertPath);
+const { default: AuditService } = await import(auditServicePath);
 const { default: service } = await import(servicePath);
 
 // ---------- Fixtures ----------
@@ -295,6 +296,21 @@ describe('SolicitudAsignacionService', () => {
       expect(stockAlertService.checkYNotificar).toHaveBeenCalledWith('Samsung', 'A15', 'tipo-celular');
     });
 
+    it('registra la asignación en la auditoría', async () => {
+      const s = crearSolicitud();
+      escenario({ solicitud: s, equipos: [crearEquipo()] });
+
+      await service.asignarEquipo(s.id, { inventario_id: 'inv-1' }, INFRA);
+
+      expect(AuditService.registrarAccion).toHaveBeenCalledWith(expect.objectContaining({
+        usuario_email: INFRA.email,
+        modulo: 'asignaciones',
+        accion: 'asignar_equipo',
+        recurso_id: 'inv-1',
+        valores_nuevos: expect.objectContaining({ solicitud_id: s.id, personal_id: BENEFICIARIO.id, asignado_por: 'infraestructura' })
+      }));
+    });
+
     it('rechaza un equipo no disponible', async () => {
       escenario({ solicitud: crearSolicitud(), equipos: [crearEquipo({ estado: 'en_uso' })] });
       await expect(service.asignarEquipo('sol-1', { inventario_id: 'inv-1' }, INFRA)).rejects.toThrow('no está disponible');
@@ -481,6 +497,11 @@ describe('SolicitudAsignacionService', () => {
       expect(s.inventario_asignado_id).toBeNull();
       expect(s.equipo_asignado_por_compras).toBe(false);
       expect(notificaciones.notificarRechazada).toHaveBeenCalled();
+      expect(AuditService.registrarAccion).toHaveBeenCalledWith(expect.objectContaining({
+        accion: 'liberar_equipo',
+        recurso_id: 'inv-1',
+        valores_nuevos: expect.objectContaining({ estado_solicitud: 'rechazada' })
+      }));
     });
 
     it('un usuario de Infra y RRHH rechaza en pendiente_rrhh como RRHH', async () => {
@@ -522,6 +543,14 @@ describe('SolicitudAsignacionService', () => {
       expect(equipo.estado).toBe('disponible');
       expect(asignacion.activo).toBe(false);
       expect(SolicitudAsignacionHistorial.create.mock.calls[0][0].actor_grupo).toBe('compras');
+    });
+
+    it('sin equipo asignado no registra liberación', async () => {
+      escenario({ solicitud: crearSolicitud() });
+
+      await service.cancelar('sol-1', { motivo: 'duplicada' }, INFRA);
+
+      expect(AuditService.registrarAccion).not.toHaveBeenCalled();
     });
 
     it('no cancela con remito ni en estado terminal', async () => {

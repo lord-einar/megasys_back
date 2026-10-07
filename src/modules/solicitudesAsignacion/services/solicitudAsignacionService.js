@@ -519,9 +519,9 @@ class SolicitudAsignacionService {
   }
 
   async liberarEquipo(solicitud, t) {
-    if (!solicitud.inventario_asignado_id) return;
+    if (!solicitud.inventario_asignado_id) return null;
 
-    await asignacionInventarioService.liberarEnTransaccion({
+    const liberado = await asignacionInventarioService.liberarEnTransaccion({
       inventarioId: solicitud.inventario_asignado_id,
       personalId: solicitud.beneficiario_personal_id
     }, { transaction: t });
@@ -532,6 +532,20 @@ class SolicitudAsignacionService {
     solicitud.infra_fecha = null;
     solicitud.equipo_anterior_accion = null;
     solicitud.equipo_asignado_por_compras = false;
+    return liberado;
+  }
+
+  // Auditoría post-commit de un equipo liberado por rechazo o cancelación
+  auditarLiberacion(inventario, solicitud, contexto) {
+    if (!inventario) return;
+    asignacionInventarioService.auditarDesdeSolicitud({
+      accion: 'liberar_equipo',
+      usuarioEmail: contexto.email,
+      inventario,
+      personalId: solicitud.beneficiario_personal_id,
+      solicitud,
+      detalle: { estado_solicitud: solicitud.estado }
+    }).catch(() => {});
   }
 
   async crearBorradorComprasSiListo(solicitud, t, actor, actorGrupo) {
@@ -696,6 +710,19 @@ class SolicitudAsignacionService {
         invParaAlert.modelo,
         invParaAlert.tipo_articulo_id
       ).catch(() => {});
+
+      asignacionInventarioService.auditarDesdeSolicitud({
+        accion: 'asignar_equipo',
+        usuarioEmail: contexto.email,
+        inventario: invParaAlert,
+        personalId: solicitud.beneficiario_personal_id,
+        solicitud,
+        detalle: {
+          asignado_por: solicitud.equipo_asignado_por_compras ? 'compras' : 'infraestructura',
+          equipo_anterior_id: equipo_anterior_accion ? solicitud.inventario_anterior_id : null,
+          equipo_anterior_accion: equipo_anterior_accion || null
+        }
+      }).catch(() => {});
     }
 
     const completa = await this.obtener(solicitud.id);
@@ -866,6 +893,7 @@ class SolicitudAsignacionService {
   async rechazar(id, { motivo }, contexto) {
     if (!motivo || !motivo.trim()) throw new Error('El motivo de rechazo es obligatorio');
 
+    let liberado = null;
     const solicitud = await sequelize.transaction(async (t) => {
       const s = await SolicitudAsignacion.findByPk(id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!s) throw new Error('Solicitud no encontrada');
@@ -888,7 +916,7 @@ class SolicitudAsignacionService {
       }
 
       if (s.inventario_asignado_id) {
-        await this.liberarEquipo(s, t);
+        liberado = await this.liberarEquipo(s, t);
       }
 
       const actor = await this.resolverPersonal(contexto.email);
@@ -910,6 +938,8 @@ class SolicitudAsignacionService {
       return s;
     });
 
+    this.auditarLiberacion(liberado, solicitud, contexto);
+
     const completa = await this.obtener(solicitud.id);
     solicitudAsignacionNotificationService.notificarRechazada(completa).catch(() => {});
     return solicitud;
@@ -918,6 +948,7 @@ class SolicitudAsignacionService {
   async cancelar(id, { motivo }, contexto) {
     if (!motivo || !motivo.trim()) throw new Error('El motivo de cancelación es obligatorio');
 
+    let liberado = null;
     const solicitud = await sequelize.transaction(async (t) => {
       const s = await SolicitudAsignacion.findByPk(id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!s) throw new Error('Solicitud no encontrada');
@@ -929,7 +960,7 @@ class SolicitudAsignacionService {
       }
 
       if (s.inventario_asignado_id) {
-        await this.liberarEquipo(s, t);
+        liberado = await this.liberarEquipo(s, t);
       }
 
       const grupoActor = roleService.grupoArea(contexto.roleAnalysis) ?? 'desconocido';
@@ -952,6 +983,8 @@ class SolicitudAsignacionService {
       logger.info('Solicitud cancelada', { id: s.id, por: actor.email, grupo: grupoActor });
       return s;
     });
+
+    this.auditarLiberacion(liberado, solicitud, contexto);
 
     const completa = await this.obtener(solicitud.id);
     solicitudAsignacionNotificationService.notificarCancelada(completa).catch(() => {});
