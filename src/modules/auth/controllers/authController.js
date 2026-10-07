@@ -10,6 +10,8 @@ import { success, error } from '../../../shared/utils/response.js';
 import asyncHandler from '../../../shared/utils/asyncHandler.js';
 import logger from '../../../shared/utils/logger.js';
 import Personal from '../../../models/Personal.js';
+import autogestionController from '../../autogestion/controllers/autogestionController.js';
+import { AUTOGESTION_STATE } from '../../autogestion/services/autogestionAuthService.js';
 
 class AuthController {
   devUsers = asyncHandler(async (req, res) => {
@@ -67,6 +69,10 @@ class AuthController {
    * Procesar callback de autenticación
    */
   callback = asyncHandler(async (req, res) => {
+    // La autogestión comparte la URI de callback registrada en Azure; se
+    // distingue por el state que pidió al generar la URL de login.
+    if (req.query.state === AUTOGESTION_STATE) return autogestionController.callback(req, res);
+
     try {
       const { code, error: authError, error_description } = req.query;
 

@@ -56,6 +56,35 @@ class PuestoService {
     return construirArbol(planos);
   }
 
+  /**
+   * Puesto de una persona y quién aprobaría sus pedidos (autogestión).
+   * @returns {Promise<{ puesto: {id, nombre}|null, aprobador: {puesto_id, puesto_nombre, ocupantes, escalado}|null }>}
+   *   aprobador null = sin superior con ocupantes (se autoaprueba) o persona sin puesto
+   */
+  async aprobadorDe(personalId) {
+    const personal = await Personal.findByPk(personalId, { attributes: ['id', 'puesto_id'] });
+    if (!personal?.puesto_id) return { puesto: null, aprobador: null };
+
+    const puestos = await this.listar();
+    const propio = puestos.find(p => p.id === personal.puesto_id);
+    if (!propio) return { puesto: null, aprobador: null }; // puesto dado de baja
+
+    const { superiorDe, ocupantesDe } = this.mapas(puestos);
+    // La persona no se aprueba a sí misma si comparte puesto con su aprobador
+    const sinSiMismo = new Map([...ocupantesDe].map(([id, ocup]) => [id, ocup.filter(o => o.id !== personalId)]));
+    const encontrado = primerSuperiorOcupado(propio.id, superiorDe, sinSiMismo);
+
+    return {
+      puesto: { id: propio.id, nombre: propio.nombre },
+      aprobador: encontrado && {
+        puesto_id: encontrado.puestoId,
+        puesto_nombre: puestos.find(p => p.id === encontrado.puestoId)?.nombre || null,
+        ocupantes: encontrado.ocupantes.map(persona),
+        escalado: encontrado.saltos > 1
+      }
+    };
+  }
+
   mapas(puestos) {
     const superiorDe = new Map(puestos.map(p => [p.id, p.puesto_superior_id || null]));
     const ocupantesDe = new Map(puestos.map(p => [p.id, p.ocupantes || []]));

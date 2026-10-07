@@ -97,6 +97,26 @@ describe('puestoService', () => {
     expect(AuditService.registrarAccion).toHaveBeenLastCalledWith(expect.objectContaining({ accion: 'quitar_persona' }));
   });
 
+  it('aprobadorDe: superior de la persona, sin contarse a sí misma', async () => {
+    const ana = { id: 'ana', nombre: 'Ana', apellido: 'Gómez', email: 'ana@x' };
+    const beto = { id: 'beto', nombre: 'Beto', apellido: 'Ruiz', email: 'beto@x' };
+    Puesto.findAll.mockResolvedValue([
+      { id: 'gerente', nombre: 'Gerente', puesto_superior_id: null, ocupantes: [beto] },
+      { id: 'coordinador', nombre: 'Coordinador', puesto_superior_id: 'gerente', ocupantes: [ana] }
+    ]);
+
+    Personal.findByPk.mockResolvedValue({ id: 'ana', puesto_id: 'coordinador' });
+    const deAna = await service.aprobadorDe('ana');
+    expect(deAna.puesto).toEqual({ id: 'coordinador', nombre: 'Coordinador' });
+    expect(deAna.aprobador).toEqual(expect.objectContaining({ puesto_id: 'gerente', escalado: false }));
+
+    Personal.findByPk.mockResolvedValue({ id: 'beto', puesto_id: 'gerente' });
+    expect((await service.aprobadorDe('beto')).aprobador).toBeNull();
+
+    Personal.findByPk.mockResolvedValue({ id: 'zoe', puesto_id: null });
+    expect(await service.aprobadorDe('zoe')).toEqual({ puesto: null, aprobador: null });
+  });
+
   it('el árbol indica quién aprobaría, escalando vacantes', async () => {
     const beto = { id: 'beto', nombre: 'Beto', apellido: 'Ruiz', email: 'beto@x' };
     Puesto.findAll.mockResolvedValue([
