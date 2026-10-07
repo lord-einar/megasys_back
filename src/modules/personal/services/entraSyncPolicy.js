@@ -69,12 +69,15 @@ export function limpiarNombre(str) {
     .trim();
 }
 
-/** Primer teléfono de la lista ("a / b"), solo si tiene un formato válido. */
+/**
+ * Primer teléfono de la lista ("a / b"), solo si tiene un formato válido y al
+ * menos un dígito (si no, null: así no pisa el teléfono que ya tenía la persona).
+ */
 export function limpiarTelefono(str) {
   if (!str) return null;
   let phone = str.split('/')[0].trim();
-  phone = phone.replace(/[^0-9+\-()\s]/g, '');
-  if (/^[+]?[0-9\s\-()]+$/.test(phone)) return phone;
+  phone = phone.replace(/[^0-9+\-()\s]/g, '').trim();
+  if (/\d/.test(phone) && /^[+]?[0-9\s\-()]+$/.test(phone)) return phone;
   return null;
 }
 

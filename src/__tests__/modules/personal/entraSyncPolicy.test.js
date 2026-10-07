@@ -51,9 +51,10 @@ describe('limpieza de datos', () => {
 
   it('limpiarTelefono toma el primero y descarta formatos inválidos', () => {
     expect(limpiarTelefono('+54 11 1234-5678 / 11 9999')).toBe('+54 11 1234-5678');
-    expect(limpiarTelefono('int. 123')).toBe(' 123');
-    // Comportamiento actual (bug): sin dígitos queda un espacio
-    expect(limpiarTelefono('sin numero')).toBe(' ');
+    expect(limpiarTelefono('int. 123')).toBe('123');
+    // Sin dígitos devuelve null para no pisar el teléfono existente
+    expect(limpiarTelefono('sin numero')).toBeNull();
+    expect(limpiarTelefono(' - ')).toBeNull();
     expect(limpiarTelefono(null)).toBeNull();
   });
 });
