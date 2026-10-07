@@ -27,6 +27,8 @@ class PuestoController {
     data: await puestoService.lookupPersonal(req.query)
   }));
 
+  lookupSedes = accion('listando sedes para puestos', async () => ({ data: await puestoService.lookupSedes() }));
+
   crear = accion('creando puesto', async (req) => ({
     data: await puestoService.crear(req.body, contexto(req)),
     mensaje: 'Puesto creado',

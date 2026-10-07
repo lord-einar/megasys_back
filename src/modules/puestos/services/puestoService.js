@@ -173,6 +173,11 @@ class PuestoService {
     });
   }
 
+  /** Sedes activas para asociar a un puesto (RRHH no tiene acceso a /api/sedes). */
+  async lookupSedes() {
+    return Sede.findAll({ where: { activo: true }, attributes: ['id', 'nombre_sede'], order: [['nombre_sede', 'ASC']] });
+  }
+
   async auditar(accion, puesto, usuarioEmail, valores = {}) {
     await AuditService.registrarAccion({
       usuario_email: usuarioEmail,

@@ -26,6 +26,8 @@ router.get('/lookups/personal',
   puestoController.lookupPersonal
 );
 
+router.get('/lookups/sedes', requirePermission('puestos', 'read'), puestoController.lookupSedes);
+
 router.get('/', requirePermission('puestos', 'read'), puestoController.listar);
 router.post('/', requirePermission('puestos', 'create'), validarDatos(true), validate, puestoController.crear);
 router.put('/:id', requirePermission('puestos', 'update'), [...validarId, ...validarDatos(false)], validate, puestoController.actualizar);
