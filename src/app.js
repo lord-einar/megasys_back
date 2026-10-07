@@ -185,6 +185,9 @@ const initializeRoutes = async () => {
   // Novedades de movimiento de personal (sync Entra ID) - solo super_admin
   await loadRoutes('./modules/novedadesPersonal/routes/index.js', '/api/novedades-personal');
 
+  // Organigrama de puestos (RRHH e Infraestructura)
+  await loadRoutes('./modules/puestos/routes/index.js', '/api/puestos');
+
   // Rutas de solicitudes de compra de equipos
   await loadRoutes('./modules/solicitudesCompra/routes/catalogoEquipoRoutes.js', '/api/catalogo-equipos');
   await loadRoutes('./modules/solicitudesCompra/routes/index.js', '/api/solicitudes-compra');

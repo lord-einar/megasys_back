@@ -44,6 +44,7 @@ import SolicitudAsignacion from './SolicitudAsignacion.js';
 import SolicitudAsignacionHistorial from './SolicitudAsignacionHistorial.js';
 import SolicitudAsignacionAdjunto from './SolicitudAsignacionAdjunto.js';
 import NovedadMovimientoPersonal from './NovedadMovimientoPersonal.js';
+import Puesto from './Puesto.js';
 
 // =====================================================
 // DEFINICIÓN DE RELACIONES
@@ -760,6 +761,15 @@ NovedadMovimientoPersonal.belongsTo(Personal, {
 });
 
 // =====================================================
+// PUESTOS (organigrama de RRHH)
+// =====================================================
+Puesto.belongsTo(Puesto, { foreignKey: 'puesto_superior_id', as: 'superior' });
+Puesto.hasMany(Puesto, { foreignKey: 'puesto_superior_id', as: 'subordinados' });
+Puesto.belongsTo(Sede, { foreignKey: 'sede_id', as: 'sede' });
+Puesto.hasMany(Personal, { foreignKey: 'puesto_id', as: 'ocupantes' });
+Personal.belongsTo(Puesto, { foreignKey: 'puesto_id', as: 'puesto' });
+
+// =====================================================
 // RELACIONES SOLICITUDES DE COMPRA DE EQUIPOS
 // =====================================================
 
@@ -954,7 +964,8 @@ const models = {
   SolicitudAsignacion,
   SolicitudAsignacionHistorial,
   SolicitudAsignacionAdjunto,
-  NovedadMovimientoPersonal
+  NovedadMovimientoPersonal,
+  Puesto
 };
 
 // Agregar métodos de asociación globales
@@ -1014,5 +1025,6 @@ export {
   SolicitudAsignacion,
   SolicitudAsignacionHistorial,
   SolicitudAsignacionAdjunto,
-  NovedadMovimientoPersonal
+  NovedadMovimientoPersonal,
+  Puesto
 };

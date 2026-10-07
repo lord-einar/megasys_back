@@ -84,6 +84,15 @@ const Personal = sequelize.define('Personal', {
       key: 'id'
     }
   },
+  // Puesto del organigrama de RRHH (ver models/Puesto.js)
+  puesto_id: {
+    type: DataTypes.UUID,
+    allowNull: true,
+    references: {
+      model: 'puestos',
+      key: 'id'
+    }
+  },
   privilegio_app: {
     type: DataTypes.ENUM('super_admin', 'helpdesk', 'support', 'rrhh', 'compras', 'user'),
     allowNull: true,
