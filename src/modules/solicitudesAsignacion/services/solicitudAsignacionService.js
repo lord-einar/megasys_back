@@ -15,10 +15,10 @@ import {
 } from '../../../models/index.js';
 import logger from '../../../shared/utils/logger.js';
 import remitoService from '../../remitos/services/remitoService.js';
+import asignacionInventarioService from '../../asignaciones/services/asignacionInventarioService.js';
 import stockAlertService from './stockAlertService.js';
 import solicitudAsignacionNotificationService from './solicitudAsignacionNotificationService.js';
 import { TIPO_EQUIPO_TO_TIPO_ARTICULO, tipoArticuloCoincide, etiquetaTipoEquipo } from '../../../shared/constants/tipoEquipo.js';
-import { fechaArgentina } from '../../../shared/utils/fechas.js';
 import {
   ESTADOS_PRE_REMITO,
   ESTADOS_GENERAR_REMITO,
@@ -524,28 +524,10 @@ class SolicitudAsignacionService {
   async liberarEquipo(solicitud, t) {
     if (!solicitud.inventario_asignado_id) return;
 
-    const inv = await Inventario.findByPk(solicitud.inventario_asignado_id, {
-      transaction: t,
-      lock: t.LOCK.UPDATE
-    });
-    if (inv) {
-      inv.estado = 'disponible';
-      await inv.save({ transaction: t });
-    }
-
-    const asig = await AsignacionInventario.findOne({
-      where: {
-        inventario_id: solicitud.inventario_asignado_id,
-        personal_id: solicitud.beneficiario_personal_id,
-        activo: true
-      },
-      transaction: t
-    });
-    if (asig) {
-      asig.activo = false;
-      asig.fecha_devolucion = fechaArgentina();
-      await asig.save({ transaction: t });
-    }
+    await asignacionInventarioService.liberarEnTransaccion({
+      inventarioId: solicitud.inventario_asignado_id,
+      personalId: solicitud.beneficiario_personal_id
+    }, { transaction: t });
 
     solicitud.inventario_asignado_id = null;
     solicitud.categoria_id = null;
@@ -655,33 +637,17 @@ class SolicitudAsignacionService {
 
       // Gestionar equipo anterior si es reposición
       if (s.esReposicion() && s.inventario_anterior_id && equipo_anterior_accion) {
-        const anterior = await Inventario.findByPk(s.inventario_anterior_id, { transaction: t });
-        if (anterior) {
-          anterior.estado = equipo_anterior_accion;
-          if (equipo_anterior_accion === 'dado_de_baja') anterior.activo = false;
-          await anterior.save({ transaction: t });
-        }
-        const asigAnterior = await AsignacionInventario.findOne({
-          where: { inventario_id: s.inventario_anterior_id, personal_id: s.beneficiario_personal_id, activo: true },
-          transaction: t
-        });
-        if (asigAnterior) {
-          asigAnterior.activo = false;
-          asigAnterior.fecha_devolucion = fechaArgentina();
-          await asigAnterior.save({ transaction: t });
-        }
+        await asignacionInventarioService.retirarEnTransaccion({
+          inventarioId: s.inventario_anterior_id,
+          personalId: s.beneficiario_personal_id,
+          accion: equipo_anterior_accion
+        }, { transaction: t });
       }
 
-      inventario.estado = 'en_uso';
-      await inventario.save({ transaction: t });
-
-      const hoy = fechaArgentina();
-      await AsignacionInventario.create({
-        inventario_id,
-        personal_id: s.beneficiario_personal_id,
-        fecha_asignacion: hoy,
-        motivo: `Solicitud ${s.getCodigo()} [${s.id}]`,
-        activo: true
+      await asignacionInventarioService.asignarEnTransaccion({
+        inventario,
+        personalId: s.beneficiario_personal_id,
+        motivo: `Solicitud ${s.getCodigo()} [${s.id}]`
       }, { transaction: t });
 
       const actor = await this.resolverPersonal(contexto.email);

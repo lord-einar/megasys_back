@@ -195,6 +195,73 @@ class AsignacionInventarioService {
     return asignacion;
   }
 
+  // --- Operaciones para el workflow de solicitudes de asignación ---
+  // A diferencia de crear(): corren dentro de la transacción del caller, no mueven
+  // la sede del equipo (lo traslada el remito), no cierran otras asignaciones de
+  // la persona y aceptan cualquier tipo de equipo (incluida PC). El caller valida
+  // disponibilidad y tipo antes de llamarlas.
+
+  /**
+   * Pone el equipo en uso y crea la asignación activa a la persona.
+   * @param {Object} datos - { inventario (instancia), personalId, motivo }
+   */
+  async asignarEnTransaccion({ inventario, personalId, motivo }, { transaction }) {
+    inventario.estado = 'en_uso';
+    await inventario.save({ transaction });
+
+    return AsignacionInventario.create({
+      inventario_id: inventario.id,
+      personal_id: personalId,
+      fecha_asignacion: hoyISO(),
+      motivo,
+      activo: true
+    }, { transaction });
+  }
+
+  /**
+   * Cierra (devolución con fecha de hoy) la asignación activa del equipo a la persona, si existe.
+   */
+  async cerrarAsignacionActiva({ inventarioId, personalId }, { transaction }) {
+    const asignacion = await AsignacionInventario.findOne({
+      where: { inventario_id: inventarioId, personal_id: personalId, activo: true },
+      transaction
+    });
+    if (!asignacion) return null;
+
+    asignacion.activo = false;
+    asignacion.fecha_devolucion = hoyISO();
+    await asignacion.save({ transaction });
+    return asignacion;
+  }
+
+  /**
+   * Devuelve el equipo a "disponible" y cierra su asignación a la persona
+   * (solicitud rechazada o cancelada).
+   */
+  async liberarEnTransaccion({ inventarioId, personalId }, { transaction }) {
+    const inventario = await Inventario.findByPk(inventarioId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (inventario) {
+      inventario.estado = 'disponible';
+      await inventario.save({ transaction });
+    }
+    await this.cerrarAsignacionActiva({ inventarioId, personalId }, { transaction });
+  }
+
+  /**
+   * Retira el equipo anterior de una reposición: pasa a mantenimiento o se da de
+   * baja (inactivo), y se cierra su asignación a la persona.
+   * @param {'mantenimiento'|'dado_de_baja'} accion
+   */
+  async retirarEnTransaccion({ inventarioId, personalId, accion }, { transaction }) {
+    const inventario = await Inventario.findByPk(inventarioId, { transaction });
+    if (inventario) {
+      inventario.estado = accion;
+      if (accion === 'dado_de_baja') inventario.activo = false;
+      await inventario.save({ transaction });
+    }
+    await this.cerrarAsignacionActiva({ inventarioId, personalId }, { transaction });
+  }
+
   /**
    * Asignaciones activas de celulares/notebooks de una persona.
    * @returns {Promise<Array<{ asignacion, inventario, tipoEquipo }>>}
