@@ -83,7 +83,7 @@ router.post('/seed-staging', async (req, res) => {
       { id: randomUUID(), nombre: 'Celular operativo', descripcion: 'Smartphones estándar', tipo: 'celular', activo: true },
     ];
     for (const c of categorias) {
-      try { await sequelize.query(`INSERT INTO categoria_equipos(id,nombre,descripcion,tipo,activo,created_at,updated_at) VALUES(:id,:nombre,:desc,:tipo,true,NOW(),NOW()) ON CONFLICT(nombre) DO UPDATE SET activo=true,tipo=EXCLUDED.tipo`, { replacements: { id: c.id, nombre: c.nombre, desc: c.descripcion, tipo: c.tipo } }); } catch (e) {}
+      try { await sequelize.query(`INSERT INTO categoria_equipos(id,nombre,descripcion,tipo,activo,created_at,updated_at) VALUES(:id,:nombre,:desc,:tipo,true,NOW(),NOW()) ON CONFLICT(nombre) DO UPDATE SET activo=true,tipo=EXCLUDED.tipo`, { replacements: { id: c.id, nombre: c.nombre, desc: c.descripcion, tipo: c.tipo } }); } catch (e) { /* seed idempotente: ya existe */ }
     }
     info(`✅ categoria_equipos: ${categorias.length}`);
 
@@ -150,7 +150,7 @@ router.post('/seed-staging', async (req, res) => {
           { replacements: { id: remitoId, num, fecha, origenId: sol.sede_id, destinoId: rand(sedeIds), solId: sol.id, estado: rand(estadosRem), obs: `Remito de prueba #${i+1}` } });
         for (let d = 0; d < randInt(1, 3); d++) {
           try { await sequelize.query(`INSERT INTO remito_detalles(id,remito_id,inventario_id,cantidad,es_prestamo,created_at,updated_at) VALUES(:id,:remitoId,:invId,1,false,NOW(),NOW())`,
-            { replacements: { id: randomUUID(), remitoId, invId: rand(invDb).id } }); } catch (_) {}
+            { replacements: { id: randomUUID(), remitoId, invId: rand(invDb).id } }); } catch (_) { /* seed idempotente: ya existe */ }
         }
         okRem++;
       } catch (e) { info(`  remito skip: ${e.message.slice(0, 60)}`); }
@@ -158,14 +158,12 @@ router.post('/seed-staging', async (req, res) => {
     info(`✅ remitos: ${okRem}/20`);
 
     // 6. 10 solicitudes de compra
-    const [catalogoDb] = await sequelize.query("SELECT id FROM catalogo_equipos LIMIT 10");
     const motivosSC = ['nuevo_ingreso','nuevo_puesto','reposicion_robo','reposicion_perdida','reposicion_rotura','cambio_equipo','otro'];
     const estadosSC = ['pendiente_infra','aprobada_infra','aprobada_rrhh','comprada','recibido','entregado_destinatario','rechazada'];
     let okSC = 0;
 
     for (let i = 0; i < 10; i++) {
       const sol = rand(personalDb), ben = rand(personalDb);
-      const catItem = catalogoDb.length ? rand(catalogoDb) : null;
       try {
         const grupos = ['infraestructura', 'rrhh'];
         await sequelize.query(`INSERT INTO solicitudes_compra(id,tipo_equipo,motivo,estado,solicitante_personal_id,beneficiario_personal_id,solicitante_grupo,observacion_solicitante,created_at,updated_at) VALUES(:id,:tipo,:motivo,:estado,:solId,:benId,:grupo,:obs,NOW(),NOW()) ON CONFLICT DO NOTHING`,

@@ -64,9 +64,6 @@ function compararChecklist(checklistAnterior = [], checklistNuevo = []) {
  * Compara problemas resueltos (array de objetos)
  */
 function compararProblemas(problemasAnteriores = [], problemasNuevos = []) {
-    const agregados = problemasNuevos.length - problemasAnteriores.length;
-    const eliminados = problemasAnteriores.length - problemasNuevos.length;
-
     // Comparación simple por descripción
     const descripcionesAntes = problemasAnteriores.map(p => p.descripcion);
     const descripcionesDespues = problemasNuevos.map(p => p.descripcion);

@@ -1,5 +1,5 @@
 // src/__tests__/modules/personal/personalService.test.js
-import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 import { conTodosLosModelos } from '../../setup/modelsMock.js';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -17,15 +17,6 @@ const mockSequelize = {
   transaction: jest.fn().mockResolvedValue(mockTransaction),
   query: jest.fn(),
   QueryTypes: { SELECT: 'SELECT' }
-};
-
-// Mock de Op (Sequelize operators)
-const Op = {
-  iLike: Symbol('iLike'),
-  or: Symbol('or'),
-  ne: Symbol('ne'),
-  in: Symbol('in'),
-  and: Symbol('and')
 };
 
 // Definir rutas absolutas ANTES del mock
@@ -107,7 +98,7 @@ await jest.unstable_mockModule(commonValidatorsPath, () => ({
 }));
 
 // Importar DESPUÉS de los mocks
-const { Personal, Sede, Rol, PersonalSede, Remito, sequelize } = await import(modelsPath);
+const { Personal, Sede, Rol, PersonalSede, Remito } = await import(modelsPath);
 const { assignSistemasRoleIfAuthorized } = await import(sistemasRolePath);
 const { default: CommonValidators } = await import(commonValidatorsPath);
 const { default: personalService } = await import(servicePath);

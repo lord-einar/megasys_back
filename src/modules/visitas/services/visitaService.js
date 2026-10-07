@@ -6,11 +6,9 @@ import {
     VisitaInforme,
     VisitaImagen,
     VisitaProblemaResuelto,
-    VisitaChecklistItem,
     CategoriaProblema,
     Sede,
     Personal,
-    Rol,
     sequelize
 } from '../../../models/index.js';
 import storageService from '../../../shared/services/storageService.js';
@@ -1025,12 +1023,6 @@ class VisitaService {
                             fecha: { [Op.gte]: hoy }, // Solo desde hoy en adelante, nunca pasadas
                             estado: 'programada'
                         },
-                        transaction
-                    });
-
-                    // 2. Verificar si quedan visitas para esa recurrencia
-                    const restantes = await Visita.count({
-                        where: { recurrencia_id: visita.recurrencia_id },
                         transaction
                     });
 

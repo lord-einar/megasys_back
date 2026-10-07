@@ -1,5 +1,5 @@
 // src/modules/visitas/services/categoriaProblemaService.js
-import { CategoriaProblema, sequelize } from '../../../models/index.js';
+import { CategoriaProblema } from '../../../models/index.js';
 import logger from '../../../shared/utils/logger.js';
 import TransactionWrapper from '../../../shared/utils/transactionWrapper.js';
 

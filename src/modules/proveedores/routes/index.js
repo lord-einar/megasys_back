@@ -62,7 +62,7 @@ router.post('/ejecutivos',
     body('nombre').trim().notEmpty().isLength({ min: 2, max: 100 }),
     body('apellido').trim().notEmpty().isLength({ min: 2, max: 100 }),
     body('email').trim().notEmpty().isEmail(),
-    body('telefono').optional().trim().matches(/^[\+]?[0-9\s\-\(\)]+$/)
+    body('telefono').optional().trim().matches(/^[+]?[0-9\s\-()]+$/)
   ],
   validate,
   ejecutivoCuentasController.crear
@@ -77,7 +77,7 @@ router.put('/ejecutivos/:id',
     body('nombre').optional().trim().isLength({ min: 2, max: 100 }),
     body('apellido').optional().trim().isLength({ min: 2, max: 100 }),
     body('email').optional().trim().isEmail(),
-    body('telefono').optional().trim().matches(/^[\+]?[0-9\s\-\(\)]+$/),
+    body('telefono').optional().trim().matches(/^[+]?[0-9\s\-()]+$/),
     body('activo').optional().isBoolean()
   ],
   validate,

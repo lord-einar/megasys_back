@@ -1,5 +1,5 @@
 // src/__tests__/modules/visitas/visitaService.test.js
-import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { jest, describe, it, expect, beforeEach } from '@jest/globals';
 import { conTodosLosModelos } from '../../setup/modelsMock.js';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -112,8 +112,7 @@ const {
   VisitaInforme,
   VisitaProblemaResuelto,
   Sede,
-  Personal,
-  sequelize
+  Personal
 } = await import(modelsPath);
 
 describe('VisitaService', () => {
@@ -288,7 +287,7 @@ describe('VisitaService', () => {
 
       Visita.findByPk = jest.fn().mockResolvedValue(mockVisita);
 
-      const result = await visitaService.actualizar(
+      await visitaService.actualizar(
         'uuid-visita',
         { motivo: 'Motivo actualizado' },
         'uuid-usuario'
@@ -339,7 +338,7 @@ describe('VisitaService', () => {
         observaciones: 'Todo OK'
       };
 
-      const result = await visitaService.marcarRealizada('uuid-visita', datosInforme, 'uuid-usuario');
+      await visitaService.marcarRealizada('uuid-visita', datosInforme, 'uuid-usuario');
 
       expect(mockVisita.update).toHaveBeenCalledWith(
         { estado: 'realizada' },

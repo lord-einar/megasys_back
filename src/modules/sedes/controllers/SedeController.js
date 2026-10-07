@@ -135,7 +135,7 @@ class SedeController {
         return error(res, 'Sede no encontrada', 404);
       }
 
-      const resultado = await TransactionWrapper.execute({
+      await TransactionWrapper.execute({
         operation: async (transaction) => {
           return await sedeService.eliminar(id, req.user.email, { transaction });
         },
@@ -224,7 +224,7 @@ class SedeController {
       const { id } = req.params;
       const { servicio_id } = req.body;
 
-      const resultado = await TransactionWrapper.execute({
+      await TransactionWrapper.execute({
         operation: async (transaction) => {
           return await sedeService.asignarServicio(id, servicio_id, req.body, req.user.email, { transaction });
         },

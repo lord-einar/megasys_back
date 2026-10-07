@@ -5,7 +5,7 @@ import visitaImagenController, { uploadMiddleware } from '../controllers/visitaI
 import { authenticate } from '../../auth/middleware/authMiddleware.js';
 import { requireRole, requireLegacyAccess } from '../../auth/middleware/roleMiddleware.js';
 import { publicEndpointLimiter } from '../../../shared/middleware/rateLimiter.js';
-import { body, param, query } from 'express-validator';
+import { body, param } from 'express-validator';
 import validate from '../../../shared/middleware/validation.js';
 
 // Validaciones

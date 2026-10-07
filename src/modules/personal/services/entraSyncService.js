@@ -5,7 +5,6 @@ import { msalConfig } from '../../auth/config/msalConfig.js';
 import Personal from '../../../models/Personal.js';
 import Sede from '../../../models/Sede.js';
 import Rol from '../../../models/Rol.js';
-import Empresa from '../../../models/Empresa.js';
 import logger from '../../../shared/utils/logger.js';
 import novedadMovimientoService from '../../novedadesPersonal/services/novedadMovimientoService.js';
 
@@ -200,8 +199,8 @@ class EntraSyncService {
                     const cleanPhone = (str) => {
                         if (!str) return null;
                         let phone = str.split('/')[0].trim();
-                        phone = phone.replace(/[^0-9\+\-\(\)\s]/g, '');
-                        if (/^[\+]?[0-9\s\-\(\)]+$/.test(phone)) return phone;
+                        phone = phone.replace(/[^0-9+\-()\s]/g, '');
+                        if (/^[+]?[0-9\s\-()]+$/.test(phone)) return phone;
                         return null;
                     };
 

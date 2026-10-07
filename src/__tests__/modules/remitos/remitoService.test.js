@@ -151,7 +151,7 @@ await jest.unstable_mockModule(loggerPath, () => ({
 }));
 
 // Importar DESPUÉS de los mocks
-const { Remito, RemitoDetalle, Inventario, HistorialMovimiento, Personal, Sede, sequelize } = await import(modelsPath);
+const { Remito, RemitoDetalle, Inventario, HistorialMovimiento, Personal, Sede } = await import(modelsPath);
 const { default: tokenService } = await import(tokenServicePath);
 const { default: CommonValidators } = await import(commonValidatorsPath);
 const { default: remitoService } = await import(servicePath);

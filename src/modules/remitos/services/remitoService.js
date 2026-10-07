@@ -268,8 +268,6 @@ class RemitoService {
       sede_origen_id,
       sede_destino_id,
       fecha,
-      es_prestamo,
-      fecha_devolucion_estimada,
       observaciones,
       articulos // Array de { inventario_id, es_prestamo, fecha_devolucion_esperada }
     } = datosNueva;
@@ -501,8 +499,7 @@ class RemitoService {
       solicitante_id = null,
       tecnico_id = null,
       sede_origen_id = null,
-      sede_destino_id = null,
-      activo = true
+      sede_destino_id = null
     } = filters;
 
     const offset = (parseInt(page) - 1) * parseInt(limit);
@@ -1540,9 +1537,7 @@ class RemitoService {
         estado: remito.estado
       });
 
-      // 2. Verificar si el PDF existe
       // 2. Verificar si el PDF existe en Storage
-      const nombreArchivo = pdfService.generarNombreArchivo(remito.numero_remito, false);
       let rutaArchivo;
 
       try {
@@ -1624,7 +1619,7 @@ class RemitoService {
         try {
           const res = await pdfService.downloadArchivoPDF(remitoCompleto.numero_remito, false);
           pdfBufferSolicitante = res.buffer;
-        } catch (err) { }
+        } catch (err) { /* sin PDF descargable: el mail sale con el link */ }
 
         await emailService.enviarAlSolicitante(remitoCompleto, rutaArchivo, urlConfirmacion, pdfBufferSolicitante);
 

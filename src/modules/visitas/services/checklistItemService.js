@@ -1,5 +1,5 @@
 // src/modules/visitas/services/checklistItemService.js
-import { VisitaChecklistItem, sequelize } from '../../../models/index.js';
+import { VisitaChecklistItem } from '../../../models/index.js';
 import logger from '../../../shared/utils/logger.js';
 import TransactionWrapper from '../../../shared/utils/transactionWrapper.js';
 

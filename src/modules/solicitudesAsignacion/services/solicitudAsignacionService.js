@@ -366,7 +366,6 @@ class SolicitudAsignacionService {
         }
       }
 
-      const tipoFinal = payload.tipo_equipo || s.tipo_equipo;
       const motivoFinal = payload.motivo || s.motivo;
       const esReposicion = MOTIVOS_REPOSICION.includes(motivoFinal);
 

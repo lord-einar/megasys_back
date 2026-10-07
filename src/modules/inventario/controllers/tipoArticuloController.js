@@ -142,7 +142,7 @@ class TipoArticuloController {
       const previousResult = await tipoArticuloService.obtener(id);
       const previousData = previousResult.data;
 
-      const resultado = await TransactionWrapper.execute({
+      await TransactionWrapper.execute({
         operation: async (transaction) => {
           await tipoArticuloService.eliminar(id);
           return null;

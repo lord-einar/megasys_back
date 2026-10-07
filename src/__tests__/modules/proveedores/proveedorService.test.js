@@ -73,8 +73,7 @@ await jest.unstable_mockModule(loggerPath, () => ({
 // Importar módulos mockeados
 const servicePath = resolve(__dirname, '../../../modules/proveedores/services/proveedorService.js');
 const { default: proveedorService } = await import(servicePath);
-const { Proveedor, EjecutivoCuentas, Servicio, TipoServicio } = await import(modelsPath);
-const { default: TransactionWrapper } = await import(transactionWrapperPath);
+const { Proveedor, EjecutivoCuentas, Servicio } = await import(modelsPath);
 
 describe('ProveedorService', () => {
   beforeEach(() => {

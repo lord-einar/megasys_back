@@ -65,7 +65,7 @@ const validarSedeCreate = [
   body('telefono')
     .optional({ checkFalsy: true })
     .trim()
-    .matches(/^[\+]?[0-9\s\-\(\)]+$/)
+    .matches(/^[+]?[0-9\s\-()]+$/)
     .withMessage('Formato de teléfono no válido'),
 
   body('ip_sede')
@@ -114,7 +114,7 @@ const validarSedeUpdate = [
   body('telefono')
     .optional({ checkFalsy: true })
     .trim()
-    .matches(/^[\+]?[0-9\s\-\(\)]+$/)
+    .matches(/^[+]?[0-9\s\-()]+$/)
     .withMessage('Formato de teléfono no válido'),
 
   body('ip_sede')

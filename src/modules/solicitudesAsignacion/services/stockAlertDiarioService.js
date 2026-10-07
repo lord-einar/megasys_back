@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { Op, Sequelize } from 'sequelize';
-import { Personal, Inventario, CategoriaEquipo, TipoArticulo, sequelize } from '../../../models/index.js';
+import { Personal, Inventario, CategoriaEquipo, TipoArticulo } from '../../../models/index.js';
 import emailService from '../../../shared/services/emailService.js';
 import logger from '../../../shared/utils/logger.js';
 import { tipoArticuloCoincide } from '../../../shared/constants/tipoEquipo.js';

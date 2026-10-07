@@ -118,7 +118,7 @@ class RolController {
       // Obtener valores anteriores para auditoría
       const previousData = await rolService.obtenerPorId(id);
 
-      const resultado = await TransactionWrapper.execute({
+      await TransactionWrapper.execute({
         operation: async (transaction) => {
           return await rolService.eliminar(id, { transaction });
         },

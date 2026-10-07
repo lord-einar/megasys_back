@@ -122,19 +122,9 @@ await jest.unstable_mockModule(garantiaServicePath, () => ({
 // Importar módulos mockeados - usando rutas absolutas
 const servicePath = resolve(__dirname, '../../../modules/inventario/services/inventarioService.js');
 const { default: inventarioService } = await import(servicePath);
-const { Inventario, TipoArticulo, Sede, HistorialMovimiento, RemitoDetalle, Remito, sequelize } = await import(modelsPath);
+const { Inventario, TipoArticulo, Sede, HistorialMovimiento, RemitoDetalle } = await import(modelsPath);
 const { default: TransactionWrapper } = await import(transactionWrapperPath);
 
-// Crear mock de Op manualmente para tests
-const Op = {
-  ne: Symbol('ne'),
-  or: Symbol('or'),
-  iLike: Symbol('iLike'),
-  gte: Symbol('gte'),
-  lte: Symbol('lte'),
-  between: Symbol('between'),
-  in: Symbol('in')
-};
 
 // Importar CommonValidators mockeado para usar en tests
 const { default: CommonValidators } = await import(commonValidatorsPath);

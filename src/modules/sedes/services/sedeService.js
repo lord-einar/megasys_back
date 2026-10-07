@@ -1,5 +1,5 @@
 // src/modules/sedes/services/sedeService.js
-import { Sede, Personal, PersonalSede, Rol, Inventario, Servicio, Empresa, sequelize, Remito, RemitoDetalle, TipoArticulo, Proveedor, TipoServicio, SoporteNivel } from '../../../models/index.js';
+import { Sede, Personal, PersonalSede, Rol, Inventario, Servicio, Empresa, sequelize, Remito, RemitoDetalle, TipoArticulo, Proveedor, SoporteNivel } from '../../../models/index.js';
 import logger from '../../../shared/utils/logger.js';
 import { Op } from 'sequelize';
 

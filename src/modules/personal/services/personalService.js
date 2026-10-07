@@ -694,7 +694,7 @@ class PersonalService {
    * @param {Object} roleInfo - Información del rol obtenida del servicio de roles
    */
   async autoProvisionarPersonal(azureUser, roleInfo) {
-    const { id, email, name } = azureUser;
+    const { email, name } = azureUser;
     const { role } = roleInfo;
 
     // Verificar si ya existe y está activo

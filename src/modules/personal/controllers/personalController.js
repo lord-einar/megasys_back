@@ -179,7 +179,7 @@ class PersonalController {
         return error(res, 'Persona no encontrada', 404);
       }
 
-      const resultado = await TransactionWrapper.execute({
+      await TransactionWrapper.execute({
         operation: async (transaction) => {
           return await personalService.eliminar(id, req.user.email, { transaction });
         },

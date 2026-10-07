@@ -5,7 +5,7 @@ import logger from '../../../shared/utils/logger.js';
 import multer from 'multer';
 import path from 'path';
 import { randomUUID } from 'node:crypto';
-import { SolicitudAsignacion, SolicitudAsignacionAdjunto, SolicitudAsignacionHistorial } from '../../../models/index.js';
+import { SolicitudAsignacionAdjunto, SolicitudAsignacionHistorial } from '../../../models/index.js';
 import storageService from '../../../shared/services/storageService.js';
 
 const MAX_ADJUNTO_MB = 8;
