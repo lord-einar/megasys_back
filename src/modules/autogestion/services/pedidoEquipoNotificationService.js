@@ -1,5 +1,5 @@
-// Mails de los pedidos de autogestión: al aprobador (pedido nuevo) y a quien
-// pidió (resultado). Nunca lanzan: un mail que falla no frena el pedido.
+// Mails de los pedidos de autogestión: al aprobador (pedido nuevo y
+// recordatorios) y a quien pidió (resultado o baja por falta de respuesta). Nunca lanzan: un mail que falla no frena el pedido.
 import emailService from '../../../shared/services/emailService.js';
 import logger from '../../../shared/utils/logger.js';
 import { urlAutogestion } from './urls.js';
@@ -63,13 +63,26 @@ class PedidoEquipoNotificationService {
     }), pedido);
   }
 
-  /** A quien pidió: aprobado, rechazado o cargado directo (sin superior). */
+  /** Al superior: el pedido sigue esperando (n de los recordatorios). */
+  async notificarRecordatorio(pedido, { numero, total, venceEn }) {
+    const titulo = `Recordatorio ${numero} de ${total}: pedido de equipo de ${nombre(pedido.solicitante)}`;
+    const fecha = new Date(venceEn).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
+    return enviar(pedido.aprobador?.email, titulo, html(pedido, {
+      titulo,
+      mensaje: `El pedido de ${escapar(nombre(pedido.solicitante))} sigue esperando tu aprobación. Si no lo aprobás o rechazás antes del <strong>${fecha}</strong>, se da de baja y la persona tiene que pedirlo de nuevo.`,
+      link: urlAutogestion(`/aprobar/${pedido.id}`),
+      textoLink: 'Revisar el pedido'
+    }), pedido);
+  }
+
+  /** A quien pidió: aprobado, rechazado, cargado directo (sin superior) o vencido. */
   async notificarResultado(pedido) {
     const textos = {
       aprobado: pedido.autoaprobado
         ? ['Tu pedido de equipo fue cargado', 'No tenés un superior asignado en el organigrama, así que tu pedido se cargó directamente. Infraestructura va a revisarlo.']
         : ['Tu pedido de equipo fue aprobado', `${escapar(nombre(pedido.aprobador))} aprobó tu pedido. Infraestructura va a revisarlo para asignarte el equipo.`],
-      rechazado: ['Tu pedido de equipo fue rechazado', `${escapar(nombre(pedido.aprobador))} rechazó tu pedido.`]
+      rechazado: ['Tu pedido de equipo fue rechazado', `${escapar(nombre(pedido.aprobador))} rechazó tu pedido.`],
+      vencido: ['Tu pedido de equipo se dio de baja', `${escapar(nombre(pedido.aprobador))} no respondió tu pedido a tiempo, así que se dio de baja. Si todavía necesitás el equipo, podés pedirlo de nuevo o hablarlo con tu superior.`]
     };
     const [titulo, mensaje] = textos[pedido.estado] || [];
     if (!titulo) return { sent: false };

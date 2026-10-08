@@ -75,6 +75,22 @@ const initializeServer = async () => {
       } catch (cronError) {
         logger.error('Error iniciando cron job de stock diario:', cronError);
       }
+
+      // Cron job: recordatorios y vencimiento de pedidos de autogestión
+      // (cada hora de 8 a 20, para no mandar mails de noche)
+      try {
+        const cron = await import('node-cron');
+        const pedidoEquipoService = await import('./modules/autogestion/services/pedidoEquipoService.js');
+
+        cron.schedule('0 8-20 * * *', async () => {
+          const r = await pedidoEquipoService.default.procesarPendientes();
+          if (r.recordatorios || r.vencidos) logger.info('⏰ Pedidos de autogestión procesados', r);
+        }, { timezone: 'America/Argentina/Buenos_Aires' });
+
+        logger.info('⏰ Cron job de pedidos de autogestión configurado (cada hora, 08 a 20 Argentina)');
+      } catch (cronError) {
+        logger.error('Error iniciando cron job de pedidos de autogestión:', cronError);
+      }
     });
 
     // Manejo de errores del servidor

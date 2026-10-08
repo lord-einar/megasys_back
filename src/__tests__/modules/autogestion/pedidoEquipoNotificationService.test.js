@@ -58,4 +58,21 @@ describe('pedidoEquipoNotificationService', () => {
     enviarEmail.mockRejectedValueOnce(new Error('SMTP caído'));
     await expect(notificaciones.notificarAprobador(pedido())).resolves.toEqual(expect.objectContaining({ sent: false }));
   });
+
+  it('recuerda al aprobador con el número de recordatorio y la fecha límite', async () => {
+    await notificaciones.notificarRecordatorio(pedido(), { numero: 2, total: 3, venceEn: new Date('2026-10-15T15:00:00Z') });
+    const [to, asunto, html] = enviarEmail.mock.calls[0];
+    expect(to).toEqual(['beto@megatlon.com.ar']);
+    expect(asunto).toBe('Recordatorio 2 de 3: pedido de equipo de Ana Gómez');
+    expect(html).toContain('15/10/2026');
+    expect(html).toContain('/autogestion/aprobar/p-1');
+  });
+
+  it('avisa a quien pidió que el pedido se dio de baja por falta de respuesta', async () => {
+    await notificaciones.notificarResultado(pedido({ estado: 'vencido' }));
+    const [to, asunto, html] = enviarEmail.mock.calls[0];
+    expect(to).toEqual(['ana@megatlon.com.ar']);
+    expect(asunto).toBe('Tu pedido de equipo se dio de baja');
+    expect(html).toContain('Beto Ruiz no respondió');
+  });
 });

@@ -9,7 +9,7 @@ const ruta = (p) => resolve(__dirname, '../../../', p);
 
 const mockT = { LOCK: { UPDATE: 'UPDATE' } };
 const sequelize = { transaction: jest.fn(async (cb) => cb(mockT)) };
-const modelo = () => ({ findAll: jest.fn(), findByPk: jest.fn(), create: jest.fn() });
+const modelo = () => ({ findAll: jest.fn(), findByPk: jest.fn(), create: jest.fn(), update: jest.fn() });
 const PedidoEquipo = modelo();
 const Personal = modelo();
 const SolicitudAsignacion = modelo();
@@ -24,7 +24,11 @@ const solicitudService = {
   agregarAdjuntoDePedido: jest.fn(() => Promise.resolve())
 };
 const puestoService = { aprobadorDe: jest.fn() };
-const notificaciones = { notificarAprobador: jest.fn(() => Promise.resolve()), notificarResultado: jest.fn(() => Promise.resolve()) };
+const notificaciones = {
+  notificarAprobador: jest.fn(() => Promise.resolve()),
+  notificarResultado: jest.fn(() => Promise.resolve()),
+  notificarRecordatorio: jest.fn(() => Promise.resolve())
+};
 
 await jest.unstable_mockModule(ruta('modules/solicitudesAsignacion/services/solicitudAsignacionService.js'), () => ({ default: solicitudService }));
 await jest.unstable_mockModule(ruta('modules/puestos/services/puestoService.js'), () => ({ default: puestoService }));
@@ -107,5 +111,52 @@ describe('pedidoEquipoService.aprobar / rechazar', () => {
   it('un pedido ya decidido no se vuelve a decidir', async () => {
     PedidoEquipo.findByPk.mockResolvedValue(instancia({ id: 'p-1', estado: 'aprobado', aprobador_personal_id: 'beto' }));
     await expect(service.aprobar('p-1', 'beto')).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe('pedidoEquipoService.procesarPendientes', () => {
+  const creado = new Date('2026-10-01T15:00:00Z');
+  const dias = (d) => new Date(creado.getTime() + d * 24 * 3600 * 1000);
+  const pendiente = (campos) => ({
+    id: 'p-1', estado: 'pendiente_superior', created_at: creado, vence_en: dias(7), recordatorios_enviados: 0, ultimo_recordatorio_en: null, ...campos
+  });
+
+  it('manda el recordatorio que toca y suma el contador de forma condicionada', async () => {
+    PedidoEquipo.findAll.mockResolvedValue([pendiente({ recordatorios_enviados: 1, ultimo_recordatorio_en: dias(2) })]);
+    PedidoEquipo.update.mockResolvedValue([1]);
+    const r = await service.procesarPendientes(dias(4));
+    expect(r).toEqual({ recordatorios: 1, vencidos: 0 });
+    expect(PedidoEquipo.update).toHaveBeenCalledWith(
+      { recordatorios_enviados: 2, ultimo_recordatorio_en: dias(4) },
+      { where: { id: 'p-1', estado: 'pendiente_superior', recordatorios_enviados: 1 } }
+    );
+    expect(notificaciones.notificarRecordatorio).toHaveBeenCalledWith(expect.anything(), { numero: 2, total: 3, venceEn: dias(7) });
+  });
+
+  it('da de baja el vencido y avisa a quien pidió', async () => {
+    PedidoEquipo.findAll.mockResolvedValue([pendiente({ recordatorios_enviados: 3 })]);
+    PedidoEquipo.update.mockResolvedValue([1]);
+    const r = await service.procesarPendientes(dias(7));
+    expect(r).toEqual({ recordatorios: 0, vencidos: 1 });
+    expect(PedidoEquipo.update).toHaveBeenCalledWith(
+      { estado: 'vencido', decision_fecha: dias(7) },
+      { where: { id: 'p-1', estado: 'pendiente_superior' } }
+    );
+    expect(notificaciones.notificarResultado).toHaveBeenCalled();
+  });
+
+  it('si otro proceso ya lo cambió (aprobado justo antes), no manda mail', async () => {
+    PedidoEquipo.findAll.mockResolvedValue([pendiente({ recordatorios_enviados: 3 })]);
+    PedidoEquipo.update.mockResolvedValue([0]);
+    const r = await service.procesarPendientes(dias(8));
+    expect(r).toEqual({ recordatorios: 0, vencidos: 0 });
+    expect(notificaciones.notificarResultado).not.toHaveBeenCalled();
+  });
+
+  it('un error en un pedido no frena a los demás', async () => {
+    PedidoEquipo.findAll.mockResolvedValue([pendiente({ id: 'p-1', recordatorios_enviados: 3 }), pendiente({ id: 'p-2', recordatorios_enviados: 3 })]);
+    PedidoEquipo.update.mockRejectedValueOnce(new Error('db caída')).mockResolvedValueOnce([1]);
+    const r = await service.procesarPendientes(dias(8));
+    expect(r.vencidos).toBe(1);
   });
 });

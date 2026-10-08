@@ -15,7 +15,7 @@ import {
 import solicitudAsignacionService from '../../solicitudesAsignacion/services/solicitudAsignacionService.js';
 import puestoService from '../../puestos/services/puestoService.js';
 import pedidoEquipoNotificationService from './pedidoEquipoNotificationService.js';
-import { motivoDuplicado, puedeCancelar, puedeDecidir, venceEn } from './pedidoEquipoPolicy.js';
+import { DIAS_RECORDATORIOS, accionPendiente, motivoDuplicado, puedeCancelar, puedeDecidir, venceEn } from './pedidoEquipoPolicy.js';
 import logger from '../../../shared/utils/logger.js';
 
 const conStatus = (mensaje, statusCode) => Object.assign(new Error(mensaje), { statusCode });
@@ -184,6 +184,47 @@ class PedidoEquipoService {
     const completo = await this.obtener(id);
     pedidoEquipoNotificationService.notificarResultado(completo).catch(() => {});
     return completo;
+  }
+
+  /**
+   * Recordatorios y vencimiento de los pedidos sin respuesta (lo corre el cron).
+   * Cada cambio es un UPDATE condicionado al estado y al contador, así una
+   * aprobación simultánea o una segunda instancia no generan mails repetidos.
+   */
+  async procesarPendientes(ahora = new Date()) {
+    const pendientes = await PedidoEquipo.findAll({ where: { estado: 'pendiente_superior' } });
+    const resultado = { recordatorios: 0, vencidos: 0 };
+
+    for (const pedido of pendientes) {
+      const accion = accionPendiente(pedido, ahora);
+      if (!accion) continue;
+      try {
+        if (accion === 'vencer') {
+          const [n] = await PedidoEquipo.update(
+            { estado: 'vencido', decision_fecha: ahora },
+            { where: { id: pedido.id, estado: 'pendiente_superior' } }
+          );
+          if (!n) continue;
+          resultado.vencidos++;
+          logger.info('Pedido de equipo vencido sin respuesta', { id: pedido.id });
+          await pedidoEquipoNotificationService.notificarResultado(await this.obtener(pedido.id));
+        } else {
+          const enviados = pedido.recordatorios_enviados;
+          const [n] = await PedidoEquipo.update(
+            { recordatorios_enviados: enviados + 1, ultimo_recordatorio_en: ahora },
+            { where: { id: pedido.id, estado: 'pendiente_superior', recordatorios_enviados: enviados } }
+          );
+          if (!n) continue;
+          resultado.recordatorios++;
+          await pedidoEquipoNotificationService.notificarRecordatorio(await this.obtener(pedido.id), {
+            numero: enviados + 1, total: DIAS_RECORDATORIOS.length, venceEn: pedido.vence_en
+          });
+        }
+      } catch (err) {
+        logger.error('Pedido de equipo: error procesando pendiente', { id: pedido.id, error: err.message });
+      }
+    }
+    return resultado;
   }
 
   async bloquearParaDecidir(id, personalId, t) {
