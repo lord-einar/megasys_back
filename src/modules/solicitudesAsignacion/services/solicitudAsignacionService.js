@@ -3,6 +3,7 @@ import {
   SolicitudAsignacion,
   SolicitudAsignacionHistorial,
   SolicitudAsignacionAdjunto,
+  PedidoEquipo,
   PedidoEquipoAdjunto,
   CategoriaEquipo,
   Personal,
@@ -78,6 +79,13 @@ const includeRelaciones = (full = true) => {
     { model: Personal, as: 'rechazadoPor', attributes: ['id', 'nombre', 'apellido', 'email'] },
     { model: Personal, as: 'canceladoPor', attributes: ['id', 'nombre', 'apellido', 'email'] },
     { model: Remito, as: 'remito', attributes: ['id', 'numero_remito', 'estado', 'fecha'] },
+    {
+      // Pedido de autogestión del que salió (si salió de uno): quién aprobó o si fue directo
+      model: PedidoEquipo,
+      as: 'pedidoEquipo',
+      attributes: ['id', 'numero', 'autoaprobado', 'nota_aprobacion', 'decision_fecha'],
+      include: [{ model: Personal, as: 'aprobador', attributes: ['id', 'nombre', 'apellido', 'email'] }]
+    },
     {
       model: SolicitudAsignacionAdjunto,
       as: 'adjuntos',
