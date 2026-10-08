@@ -3,6 +3,7 @@ import {
   SolicitudAsignacion,
   SolicitudAsignacionHistorial,
   SolicitudAsignacionAdjunto,
+  PedidoEquipoAdjunto,
   CategoriaEquipo,
   Personal,
   Inventario,
@@ -277,6 +278,71 @@ class SolicitudAsignacionService {
     const completa = await this.obtener(solicitud.id);
     solicitudAsignacionNotificationService.notificarCreada(completa).catch(() => {});
     return solicitud;
+  }
+
+  /**
+   * Crea la solicitud de un pedido de autogestión aprobado (o autoaprobado):
+   * la persona es solicitante y beneficiaria, grupo 'autogestion'. Revalida la
+   * reposición (el equipo anterior pudo cambiar mientras esperaba) y copia los
+   * adjuntos. Corre en la transacción del caller; avisar con notificarCreadaPorId
+   * después del commit.
+   * @param {Object} pedido - instancia de PedidoEquipo
+   * @param {Object} datos - { actorPersonalId: quien aprobó (o el solicitante si se autoaprobó), comentario }
+   */
+  async crearDesdePedido(pedido, { actorPersonalId, comentario }, t) {
+    const esReposicion = MOTIVOS_REPOSICION.includes(pedido.motivo);
+    const datos = {
+      tipo_equipo: pedido.tipo_equipo,
+      motivo: pedido.motivo,
+      beneficiario_personal_id: pedido.solicitante_personal_id,
+      inventario_anterior_id: esReposicion ? pedido.inventario_anterior_id : null,
+      denuncia_presentada: pedido.motivo === 'reposicion_robo' ? !!pedido.denuncia_presentada : null
+    };
+    await this.validarDatosReposicion(datos, t);
+
+    const s = await SolicitudAsignacion.create({
+      ...datos,
+      observacion_solicitante: pedido.observacion,
+      solicitante_personal_id: pedido.solicitante_personal_id,
+      solicitante_grupo: 'autogestion',
+      pedido_equipo_id: pedido.id,
+      estado: 'pendiente_infra'
+    }, { transaction: t });
+
+    await SolicitudAsignacionHistorial.create({
+      solicitud_id: s.id,
+      accion: 'creada',
+      actor_personal_id: actorPersonalId,
+      actor_grupo: 'autogestion',
+      comentario
+    }, { transaction: t });
+
+    const adjuntos = await PedidoEquipoAdjunto.findAll({ where: { pedido_id: pedido.id }, transaction: t });
+    for (const adjunto of adjuntos) {
+      await this.agregarAdjuntoDePedido(s.id, adjunto, pedido.solicitante_personal_id, t);
+    }
+
+    logger.info('Solicitud de asignación creada desde autogestión', { id: s.id, pedido: pedido.id });
+    return s;
+  }
+
+  /** Copia un adjunto del pedido a la solicitud (mismo archivo en storage). */
+  async agregarAdjuntoDePedido(solicitudId, adjunto, subidoPorId, transaction) {
+    return SolicitudAsignacionAdjunto.create({
+      solicitud_id: solicitudId,
+      tipo: adjunto.tipo,
+      filename: adjunto.filename,
+      url: adjunto.url,
+      nombre_original: adjunto.nombre_original,
+      tamanio: adjunto.tamanio,
+      mime_type: adjunto.mime_type,
+      subido_por_id: subidoPorId
+    }, { transaction });
+  }
+
+  async notificarCreadaPorId(id) {
+    const completa = await this.obtener(id);
+    if (completa) solicitudAsignacionNotificationService.notificarCreada(completa).catch(() => {});
   }
 
   /**

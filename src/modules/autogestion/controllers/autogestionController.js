@@ -1,14 +1,12 @@
 // src/modules/autogestion/controllers/autogestionController.js
 import autogestionAuthService from '../services/autogestionAuthService.js';
+import { urlAutogestion } from '../services/urls.js';
 import authResponseFormatter from '../../auth/services/authResponseFormatter.js';
 import puestoService from '../../puestos/services/puestoService.js';
 import { Personal, Puesto, Sede } from '../../../models/index.js';
 import { success, error } from '../../../shared/utils/response.js';
 import logger from '../../../shared/utils/logger.js';
 
-// Pantalla de autogestión del front (mismo origen que el login del portal)
-const urlAutogestion = () =>
-  `${new URL(process.env.FRONTEND_LOGIN_URL || 'http://localhost:5173/login').origin}/autogestion`;
 
 const redirigir = (res, url, mensaje) =>
   res.send(authResponseFormatter.generateRedirectHtml('Autogestión de equipos', url, mensaje));
