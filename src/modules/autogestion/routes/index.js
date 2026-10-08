@@ -16,6 +16,7 @@ router.get('/dev-usuarios', autogestionController.devUsuarios);
 router.post('/dev-login', [body('email').isEmail()], validate, autogestionController.devLogin);
 
 router.get('/me', requireAutogestion, autogestionController.me);
+router.get('/mis-equipos', requireAutogestion, autogestionController.misEquipos);
 
 const validarId = [param('id').isUUID().withMessage('ID inválido')];
 

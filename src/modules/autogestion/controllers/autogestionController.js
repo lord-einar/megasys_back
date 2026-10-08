@@ -3,6 +3,7 @@ import autogestionAuthService from '../services/autogestionAuthService.js';
 import { urlAutogestion } from '../services/urls.js';
 import authResponseFormatter from '../../auth/services/authResponseFormatter.js';
 import puestoService from '../../puestos/services/puestoService.js';
+import asignacionInventarioService from '../../asignaciones/services/asignacionInventarioService.js';
 import { Personal, Puesto, Sede } from '../../../models/index.js';
 import { success, error } from '../../../shared/utils/response.js';
 import logger from '../../../shared/utils/logger.js';
@@ -58,6 +59,16 @@ class AutogestionController {
       return success(res, { token });
     } catch (err) {
       return error(res, err.message, err.statusCode || 500);
+    }
+  };
+
+  /** Equipos asignados a quien ingresó (para elegir el equipo a reponer). */
+  misEquipos = async (req, res) => {
+    try {
+      return success(res, await asignacionInventarioService.equiposAsignadosDe(req.autogestion.personalId, req.query.tipo_equipo || null));
+    } catch (err) {
+      logger.error('Error listando equipos propios:', err);
+      return error(res, 'No se pudieron obtener tus equipos', 500);
     }
   };
 

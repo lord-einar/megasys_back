@@ -14,7 +14,7 @@ import {
 import logger from '../../../shared/utils/logger.js';
 import { fechaArgentina } from '../../../shared/utils/fechas.js';
 import AuditService from '../../../shared/services/auditService.js';
-import { tipoEquipoPersonalDeArticulo, etiquetaTipoEquipo } from '../../../shared/constants/tipoEquipo.js';
+import { tipoEquipoPersonalDeArticulo, etiquetaTipoEquipo, tipoArticuloCoincide } from '../../../shared/constants/tipoEquipo.js';
 import { ESTADOS_REMITO_ACTIVOS, planificarTraslado } from './trasladoEquiposPolicy.js';
 
 const hoyISO = () => fechaArgentina();
@@ -193,6 +193,27 @@ class AsignacionInventarioService {
     }
     await asignacion.save();
     return asignacion;
+  }
+
+  /**
+   * Asignaciones activas de una persona con su equipo, opcionalmente solo de un
+   * tipo_equipo de solicitud ('celular' | 'notebook' | 'pc_escritorio'). Es lo que
+   * se ofrece como "equipo a reponer".
+   */
+  async equiposAsignadosDe(personalId, tipoEquipo = null) {
+    const asignaciones = await AsignacionInventario.findAll({
+      where: { personal_id: personalId, activo: true },
+      include: [{
+        model: Inventario,
+        as: 'inventario',
+        attributes: ['id', 'marca', 'modelo', 'numero_serie', 'imei'],
+        include: [{ model: TipoArticulo, as: 'tipoArticulo', attributes: ['id', 'nombre'] }]
+      }],
+      order: [['fecha_asignacion', 'DESC']]
+    });
+    return tipoEquipo
+      ? asignaciones.filter(a => tipoArticuloCoincide(tipoEquipo, a.inventario?.tipoArticulo?.nombre))
+      : asignaciones;
   }
 
   // --- Operaciones para el workflow de solicitudes de asignación ---
