@@ -9,7 +9,7 @@ const modelsPath = resolve(__dirname, '../../../models/index.js');
 const auditPath = resolve(__dirname, '../../../shared/services/auditService.js');
 
 const Puesto = { findAll: jest.fn(), findByPk: jest.fn(), findOne: jest.fn(), create: jest.fn(), count: jest.fn() };
-const Personal = { findAll: jest.fn(), findByPk: jest.fn(), count: jest.fn() };
+const Personal = { findAll: jest.fn(), findByPk: jest.fn(), findOne: jest.fn(), count: jest.fn() };
 
 await jest.unstable_mockModule(modelsPath, () => conTodosLosModelos({ Puesto, Personal }));
 await jest.unstable_mockModule(auditPath, () => ({ default: { registrarAccion: jest.fn(() => Promise.resolve({})) } }));
@@ -94,6 +94,10 @@ describe('puestoService', () => {
 
     await service.asignarPersona('ana', null, CTX);
     expect(ana.puesto_id).toBeNull();
+
+    // Un puesto, una persona
+    Personal.findOne.mockResolvedValue({ nombre: 'Beto', apellido: 'Ruiz' });
+    await expect(service.asignarPersona('ana', 'gerente', CTX)).rejects.toThrow('ya lo ocupa Beto Ruiz');
     expect(AuditService.registrarAccion).toHaveBeenLastCalledWith(expect.objectContaining({ accion: 'quitar_persona' }));
   });
 

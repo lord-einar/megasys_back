@@ -155,7 +155,8 @@ class PuestoService {
 
   /**
    * Asigna una persona a un puesto (o la quita con puestoId = null). Cada
-   * persona ocupa a lo sumo un puesto: asignarla mueve su puesto anterior.
+   * persona ocupa a lo sumo un puesto (asignarla mueve su puesto anterior) y
+   * cada puesto tiene a lo sumo una persona: el aprobador es siempre una sola.
    */
   async asignarPersona(personalId, puestoId, { usuarioEmail }) {
     const personal = await Personal.findByPk(personalId);
@@ -165,6 +166,14 @@ class PuestoService {
     if (puestoId) {
       puesto = await Puesto.findByPk(puestoId);
       if (!puesto || !puesto.activo) throw conStatus('El puesto no existe o está inactivo', 400);
+
+      const ocupante = await Personal.findOne({
+        where: { puesto_id: puestoId, activo: true, id: { [Op.ne]: personalId } },
+        attributes: ['nombre', 'apellido']
+      });
+      if (ocupante) {
+        throw conStatus(`El puesto ya lo ocupa ${ocupante.nombre} ${ocupante.apellido}: quitalo antes de asignar a otra persona`, 400);
+      }
     }
 
     const anterior = personal.puesto_id;
