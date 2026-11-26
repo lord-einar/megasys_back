@@ -107,6 +107,16 @@ router.post('/cronograma', requireRole('super_admin'), validarRango(body), crono
 router.get('/ausencias', requireRole('super_admin'), cronogramaController.listarAusencias);
 router.post('/ausencias', requireRole('super_admin'), validarAusencia, cronogramaController.crearAusencia);
 router.delete('/ausencias/:id', requireRole('super_admin'), param('id').isUUID(), validate, cronogramaController.eliminarAusencia);
+const validarGrupo = [
+  body('sede_ids').isArray({ min: 1 }).withMessage('Elegí las sedes del grupo'),
+  body('sede_ids.*').isUUID().withMessage('Sede inválida'),
+  body('nombre').optional({ nullable: true }).isString().isLength({ max: 100 }),
+  validate
+];
+router.get('/grupos', requireRole('super_admin'), cronogramaController.listarGrupos);
+router.post('/grupos', requireRole('super_admin'), validarGrupo, cronogramaController.crearGrupo);
+router.put('/grupos/:id', requireRole('super_admin'), param('id').isUUID(), validarGrupo, cronogramaController.actualizarGrupo);
+router.delete('/grupos/:id', requireRole('super_admin'), param('id').isUUID(), validate, cronogramaController.eliminarGrupo);
 router.get('/calendario', requireRole('support'), alcanceListado, visitaController.obtenerCalendario);
 router.get('/checklist-items', requireRole('support'), visitaController.obtenerChecklistItems);
 router.get('/estadisticas', requireRole('support'), alcanceListado, visitaController.obtenerEstadisticas);

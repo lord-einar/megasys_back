@@ -1,11 +1,12 @@
 // src/modules/visitas/controllers/cronogramaController.js
 import cronogramaVisitasService from '../services/cronogramaVisitasService.js';
 import ausenciaTecnicoService from '../services/ausenciaTecnicoService.js';
+import grupoVisitaService from '../services/grupoVisitaService.js';
 import { success, error } from '../../../shared/utils/response.js';
 import logger from '../../../shared/utils/logger.js';
 
 const ERRORES_DE_DATOS = ['inválido', 'anterior', 'no existe', 'no encontrada'];
-const status = (err) => (ERRORES_DE_DATOS.some(t => err.message?.includes(t)) ? 400 : 500);
+const status = (err) => err.status || (ERRORES_DE_DATOS.some(t => err.message?.includes(t)) ? 400 : 500);
 
 class CronogramaController {
     async proponer(req, res) {
@@ -59,6 +60,44 @@ class CronogramaController {
         } catch (err) {
             logger.error('Error eliminando ausencia:', err);
             return error(res, err.message || 'Error al eliminar la ausencia', status(err));
+        }
+    }
+
+    async listarGrupos(req, res) {
+        try {
+            return success(res, await grupoVisitaService.listar());
+        } catch (err) {
+            logger.error('Error listando grupos de visita:', err);
+            return error(res, 'Error al listar los grupos', 500);
+        }
+    }
+
+    async crearGrupo(req, res) {
+        try {
+            const grupo = await grupoVisitaService.crear(req.body, req.user.id);
+            return success(res, grupo, 'Grupo creado', 201);
+        } catch (err) {
+            logger.error('Error creando grupo de visita:', err);
+            return error(res, err.message || 'Error al crear el grupo', status(err));
+        }
+    }
+
+    async actualizarGrupo(req, res) {
+        try {
+            return success(res, await grupoVisitaService.actualizar(req.params.id, req.body), 'Grupo actualizado');
+        } catch (err) {
+            logger.error('Error actualizando grupo de visita:', err);
+            return error(res, err.message || 'Error al actualizar el grupo', status(err));
+        }
+    }
+
+    async eliminarGrupo(req, res) {
+        try {
+            await grupoVisitaService.eliminar(req.params.id);
+            return success(res, null, 'Grupo eliminado');
+        } catch (err) {
+            logger.error('Error eliminando grupo de visita:', err);
+            return error(res, err.message || 'Error al eliminar el grupo', status(err));
         }
     }
 }
