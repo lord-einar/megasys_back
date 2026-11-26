@@ -30,7 +30,7 @@ describe('sedeAsignacionService.asignarTecnico()', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     Sede.findByPk.mockResolvedValue({ id: 'sede-1' });
-    Personal.findByPk.mockResolvedValue({ id: 'tec-2', nombre: 'Jose' });
+    Personal.findByPk.mockResolvedValue({ id: 'tec-2', nombre: 'Jose', apellido: 'Lago', rol: { nombre: 'Tecnico sede' } });
     SedeAsignacion.create.mockResolvedValue({ id: 'asig-nueva' });
   });
 
@@ -46,6 +46,15 @@ describe('sedeAsignacionService.asignarTecnico()', () => {
       expect.anything()
     );
     expect(mockTransaction.commit).toHaveBeenCalled();
+  });
+
+  it('rechaza a quien no es técnico, sin tocar las asignaciones de la sede', async () => {
+    Personal.findByPk.mockResolvedValue({ id: 'p-9', nombre: 'Juan Ignacio', apellido: 'Martinez', rol: { nombre: 'Coordinador de Venta' } });
+
+    await expect(sedeAsignacionService.asignarTecnico('sede-1', 'p-9'))
+      .rejects.toThrow('Juan Ignacio Martinez no es técnico (rol: Coordinador de Venta)');
+    expect(SedeAsignacion.update).not.toHaveBeenCalled();
+    expect(mockTransaction.rollback).toHaveBeenCalled();
   });
 
   it('no toca asignaciones si la sede no existe', async () => {

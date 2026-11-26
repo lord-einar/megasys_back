@@ -410,12 +410,22 @@ router.delete('/:id/asignaciones/:personalId',
 
 /**
  * @route   GET /api/sedes/asignaciones/tecnicos/disponibles
- * @desc    Listar todos los técnicos disponibles del grupo Soporte
+ * @desc    Personal activo con rol de técnico (puede quedar a cargo de una sede)
  * @access  Private (Read permission)
  */
 router.get('/asignaciones/tecnicos/disponibles',
   requirePermission('sedes', 'read'),
   sedeAsignacionController.obtenerTecnicosDisponibles
+);
+
+/**
+ * @route   GET /api/sedes/asignaciones/responsables
+ * @desc    Técnicos responsables de sede, cada uno con sus sedes
+ * @access  Private (Read permission)
+ */
+router.get('/asignaciones/responsables',
+  requirePermission('sedes', 'read'),
+  sedeAsignacionController.listarResponsables
 );
 
 /**
