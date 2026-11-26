@@ -205,7 +205,7 @@ class SedeAsignacionService {
       const asignaciones = await SedeAsignacion.findAll({
         where: { activo: true },
         include: [
-          { model: Personal, as: 'personal', attributes: ['id', 'nombre', 'apellido'], where: { activo: true } },
+          { model: Personal, as: 'personal', attributes: ['id', 'nombre', 'apellido', 'email'], where: { activo: true } },
           { model: Sede, as: 'sede', attributes: ['id', 'nombre_sede', 'crm_account_id'] }
         ]
       });
@@ -214,7 +214,7 @@ class SedeAsignacionService {
       for (const { personal, sede } of asignaciones) {
         if (!personal || !sede) continue;
         if (!porTecnico.has(personal.id)) {
-          porTecnico.set(personal.id, { id: personal.id, nombre: personal.nombre, apellido: personal.apellido, sedes: [] });
+          porTecnico.set(personal.id, { id: personal.id, nombre: personal.nombre, apellido: personal.apellido, email: personal.email, sedes: [] });
         }
         porTecnico.get(personal.id).sedes.push({ id: sede.id, nombre_sede: sede.nombre_sede, crm_account_id: sede.crm_account_id });
       }

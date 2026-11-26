@@ -1,0 +1,123 @@
+// src/modules/visitas/services/cronogramaVisitasService.js
+// Cronograma de visitas programadas: propuesta (sin grabar) y generación.
+// El reparto es de cronogramaVisitasPolicy; acá solo se juntan los datos y se graba.
+import { Op } from 'sequelize';
+import { Visita, AusenciaTecnico } from '../../../models/index.js';
+import TransactionWrapper from '../../../shared/utils/transactionWrapper.js';
+import logger from '../../../shared/utils/logger.js';
+import sedeAsignacionService from '../../sedes/services/sedeAsignacionService.js';
+import { generarCronograma, fechasDeAusencias } from './cronogramaVisitasPolicy.js';
+import {
+    DIAS_DE_CAMPO_POR_EMAIL,
+    DIAS_DE_CAMPO_POR_DEFECTO,
+    FERIADOS,
+    UMBRAL_SEDE_ALEJADA_KM,
+    MAX_SEDES_POR_DIA,
+    MOTIVO_CRONOGRAMA,
+    COORDENADAS_SEDES
+} from '../config/cronogramaConfig.js';
+
+const ESTADOS_VIGENTES = ['programada', 'recordatorio_enviado', 'realizada'];
+
+class CronogramaVisitasService {
+    /** Técnicos responsables de sedes, con sus días de campo. */
+    async listarTecnicos() {
+        const responsables = await sedeAsignacionService.listarResponsables();
+        return responsables.map(t => ({
+            ...t,
+            diasSemana: DIAS_DE_CAMPO_POR_EMAIL[t.email?.toLowerCase()] || DIAS_DE_CAMPO_POR_DEFECTO
+        }));
+    }
+
+    /**
+     * Propuesta de cronograma para el rango, sin grabar nada.
+     * @returns {{ desde, hasta, feriados, tecnicos, visitas, avisos }}
+     */
+    async proponer(desde, hasta) {
+        const tecnicos = await this.listarTecnicos();
+
+        const ausencias = await AusenciaTecnico.findAll({
+            where: { fecha_desde: { [Op.lte]: hasta }, fecha_hasta: { [Op.gte]: desde } },
+            attributes: ['personal_id', 'fecha_desde', 'fecha_hasta'],
+            raw: true
+        });
+        // Meses completos: una visita del mes anterior a `desde` también cuenta
+        const inicioMes = `${desde.slice(0, 7)}-01`;
+        const [anio, mes] = hasta.slice(0, 7).split('-').map(Number);
+        const finMes = new Date(Date.UTC(anio, mes, 0)).toISOString().slice(0, 10);
+        const existentes = await Visita.findAll({
+            where: { fecha: { [Op.between]: [inicioMes, finMes] }, estado: { [Op.in]: ESTADOS_VIGENTES } },
+            attributes: ['sede_id', 'fecha'],
+            raw: true
+        });
+
+        const entrada = tecnicos.map(t => ({
+            id: t.id,
+            nombre: `${t.nombre} ${t.apellido}`,
+            diasSemana: t.diasSemana,
+            ausencias: fechasDeAusencias(ausencias.filter(a => a.personal_id === t.id)),
+            sedes: t.sedes.map(s => {
+                const coordenadas = COORDENADAS_SEDES[s.nombre_sede];
+                return { id: s.id, nombre: s.nombre_sede, lat: coordenadas?.[0], lng: coordenadas?.[1] };
+            })
+        }));
+
+        const { visitas, avisos } = generarCronograma({
+            tecnicos: entrada,
+            desde,
+            hasta,
+            feriados: FERIADOS,
+            existentes,
+            umbralKm: UMBRAL_SEDE_ALEJADA_KM,
+            maxPorDia: MAX_SEDES_POR_DIA
+        });
+
+        return {
+            desde,
+            hasta,
+            feriados: FERIADOS.filter(f => f >= desde && f <= hasta),
+            tecnicos: tecnicos.map(t => ({ id: t.id, nombre: t.nombre, apellido: t.apellido, diasSemana: t.diasSemana, sedes: t.sedes.length })),
+            visitas,
+            avisos
+        };
+    }
+
+    /**
+     * Graba como visitas programadas la propuesta del rango. Se recalcula acá
+     * (no se confía en lo que mande el front) y no repite sedes ya visitadas.
+     */
+    async generar(desde, hasta, usuarioId, options = {}) {
+        const { usuarioEmail = null, ipAddress = null, userAgent = null } = options;
+        const { visitas, avisos } = await this.proponer(desde, hasta);
+
+        const result = await TransactionWrapper.execute({
+            operation: async (transaction) => {
+                if (visitas.length === 0) return 0;
+                await Visita.bulkCreate(visitas.map(v => ({
+                    sede_id: v.sede_id,
+                    tecnico_asignado_id: v.tecnico_id,
+                    fecha: v.fecha,
+                    tipo: 'programada',
+                    estado: 'programada',
+                    motivo: MOTIVO_CRONOGRAMA,
+                    es_recurrente: false,
+                    creado_por_id: usuarioId
+                })), { transaction, individualHooks: true });
+                return visitas.length;
+            },
+            usuarioEmail: usuarioEmail || 'sistema@megatlon.com.ar',
+            usuarioId,
+            modulo: 'visitas',
+            accion: 'generar_cronograma',
+            recurso: 'Visita',
+            descripcion: `Generó el cronograma de visitas del ${desde} al ${hasta}: ${visitas.length} visitas`,
+            ipAddress,
+            userAgent
+        });
+
+        logger.info(`Cronograma de visitas ${desde} → ${hasta}: ${visitas.length} visitas creadas por ${usuarioId}`);
+        return { creadas: result.data, avisos };
+    }
+}
+
+export default new CronogramaVisitasService();
