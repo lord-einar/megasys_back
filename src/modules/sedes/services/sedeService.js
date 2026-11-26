@@ -448,18 +448,23 @@ class SedeService {
       throw new Error('Sede no encontrada');
     }
 
-    // Verificar si tiene personal activo
-    const personalActivo = await Personal.count({
+    // Verificar si tiene personal activo con esta sede como principal (personal.sede_id).
+    // Se nombra a cada uno: la pestaña "Sedes asignadas" de la ficha lee personal_sedes
+    // y puede mostrar 0 aunque la sede principal sea esta.
+    const personalActivo = await Personal.findAll({
       where: {
         sede_id: sedeId,
         activo: true
       },
+      attributes: ['nombre', 'apellido'],
+      order: [['apellido', 'ASC'], ['nombre', 'ASC']],
       ...options
     });
 
-    if (personalActivo > 0) {
+    if (personalActivo.length > 0) {
+      const nombres = personalActivo.map(p => `${p.nombre} ${p.apellido}`).join(', ');
       throw new Error(
-        `No se puede eliminar la sede. Tiene ${personalActivo} empleado(s) activo(s)`
+        `No se puede eliminar la sede. Es la sede principal de ${personalActivo.length} empleado(s) activo(s): ${nombres}`
       );
     }
 
