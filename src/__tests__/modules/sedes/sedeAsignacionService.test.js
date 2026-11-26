@@ -11,7 +11,7 @@ const mockSequelize = { transaction: jest.fn(() => Promise.resolve(mockTransacti
 
 const modelsPath = resolve(__dirname, '../../../models/index.js');
 await jest.unstable_mockModule(modelsPath, () => conTodosLosModelos({
-  SedeAsignacion: { update: jest.fn(), create: jest.fn() },
+  SedeAsignacion: { update: jest.fn(), create: jest.fn(), findAll: jest.fn() },
   Sede: { findByPk: jest.fn() },
   Personal: { findByPk: jest.fn() },
   sequelize: mockSequelize
@@ -57,3 +57,38 @@ describe('sedeAsignacionService.asignarTecnico()', () => {
   });
 });
 
+describe('sedeAsignacionService.listarResponsables()', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('agrupa las sedes activas por técnico, ordenadas por nombre', async () => {
+    const lucas = { id: 't-l', nombre: 'Lucas', apellido: 'S' };
+    const jose = { id: 't-j', nombre: 'Jose', apellido: 'L' };
+    SedeAsignacion.findAll.mockResolvedValue([
+      { personal: lucas, sede: { id: 's2', nombre_sede: 'Pilar', crm_account_id: null } },
+      { personal: jose, sede: { id: 's1', nombre_sede: 'Gonnet', crm_account_id: 'acc-1' } },
+      { personal: lucas, sede: { id: 's3', nombre_sede: 'Olivos', crm_account_id: 'acc-3' } },
+      { personal: null, sede: { id: 's4', nombre_sede: 'Huérfana' } }
+    ]);
+
+    const tecnicos = await sedeAsignacionService.listarResponsables();
+
+    expect(tecnicos.map(t => t.nombre)).toEqual(['Jose', 'Lucas']);
+    expect(tecnicos[1].sedes.map(s => s.nombre_sede)).toEqual(['Olivos', 'Pilar']);
+    expect(tecnicos[1].sedes[1].crm_account_id).toBeNull();
+  });
+});
+
+describe('sedeAsignacionService.cuentasCrmDeTecnico()', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('devuelve las cuentas CRM únicas de sus sedes, sin las no vinculadas', async () => {
+    SedeAsignacion.findAll.mockResolvedValue([
+      { sede: { crm_account_id: 'acc-1' } },
+      { sede: { crm_account_id: null } },
+      { sede: { crm_account_id: 'acc-1' } },
+      { sede: { crm_account_id: 'acc-2' } }
+    ]);
+
+    expect(await sedeAsignacionService.cuentasCrmDeTecnico('t-1')).toEqual(['acc-1', 'acc-2']);
+  });
+});

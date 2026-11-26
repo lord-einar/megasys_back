@@ -157,6 +157,21 @@ const mapAccount = (account) => ({
 const AREA_SOPORTE_GUID = 'D55B61B9-40C9-E211-9416-000C292B51BA';       // SOPORTE
 const AREA_SOPORTE_SEDES_GUID = '63CD91C9-31DA-ED11-A7C6-0022483638ED'; // SOPORTE SEDES
 
+// Los IDs se insertan en filtros OData: solo se aceptan GUID
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Filtro OData por cuentas (casos de las sedes de un técnico).
+ * null = sin filtro; '' = ninguna cuenta válida, o sea ningún caso.
+ */
+const filtroCuentas = (accountIds) => {
+    if (!Array.isArray(accountIds)) return null;
+    return accountIds
+        .filter(id => GUID.test(id))
+        .map(id => `_customerid_value eq '${id}'`)
+        .join(' or ');
+};
+
 const INCIDENT_SELECT = [
     'incidentid', 'title', 'description', 'statecode', 'statuscode', 'prioritycode',
     'casetypecode', 'ticketnumber', '_customerid_value', '_ownerid_value',
@@ -170,8 +185,13 @@ const INCIDENT_SELECT = [
  * @param {object} paginacion - { page, limit }
  */
 const listarCasos = async (filtros = {}, paginacion = {}) => {
-    const { estado, prioridad, accountId, busqueda, diasMinimos } = filtros;
+    const { estado, prioridad, accountId, accountIds, busqueda, diasMinimos } = filtros;
     const { limit = 50 } = paginacion;
+
+    const porCuentas = filtroCuentas(accountIds);
+    if (porCuentas === '') {
+        return { casos: [], pagination: { total: 0, page: 1, limit: Number(limit), totalPages: 1 } };
+    }
 
     const filters = [];
 
@@ -196,6 +216,7 @@ const listarCasos = async (filtros = {}, paginacion = {}) => {
     }
 
     if (accountId) filters.push(`_customerid_value eq '${accountId}'`);
+    if (porCuentas) filters.push(`(${porCuentas})`);
     if (busqueda) {
         const escaped = busqueda.replace(/'/g, "''");
         // Si parece un número de ticket (CAS-XXXXXX-...), buscar por ticketnumber exacto

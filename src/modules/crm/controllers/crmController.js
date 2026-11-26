@@ -3,30 +3,50 @@ import crmService from '../services/crmService.js';
 import { success, error } from '../../../shared/utils/response.js';
 import logger from '../../../shared/utils/logger.js';
 import Sede from '../../../models/Sede.js';
+import sedeAsignacionService from '../../sedes/services/sedeAsignacionService.js';
 
 // Autor de las escrituras en Dynamics: sale del token de sesión, no del navegador
 const autorDe = (req) => ({ nombre: req.user?.name || null, email: req.user?.email || null });
 
 const ACCIONES_TAREA = ['completar', 'cancelar', 'postergar'];
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class CrmController {
 
     /**
      * GET /api/crm/casos
      * Query params: estado (active|resolved|cancelled), prioridad (high|normal|low),
-     *              accountId, busqueda, page, limit
+     *              accountId, tecnicoId (casos de las sedes asignadas al técnico), busqueda, page, limit
      */
     async listarCasos(req, res) {
         try {
-            const { estado, prioridad, accountId, busqueda, diasMinimos, incluirResueltos, soloConTareasAbiertas, page = 1, limit = 20 } = req.query;
+            const { estado, prioridad, accountId, tecnicoId, busqueda, diasMinimos, incluirResueltos, soloConTareasAbiertas, page = 1, limit = 20 } = req.query;
+            if (tecnicoId && !GUID.test(tecnicoId)) {
+                return error(res, 'tecnicoId inválido', 400);
+            }
+            const accountIds = tecnicoId ? await sedeAsignacionService.cuentasCrmDeTecnico(tecnicoId) : undefined;
             const resultado = await crmService.listarCasos(
-                { estado, prioridad, accountId, busqueda, diasMinimos, incluirResueltos, soloConTareasAbiertas },
+                { estado, prioridad, accountId, accountIds, busqueda, diasMinimos, incluirResueltos, soloConTareasAbiertas },
                 { page: parseInt(page), limit: parseInt(limit) }
             );
             return success(res, resultado);
         } catch (err) {
             logger.error('[CRM] Error listarCasos:', err);
             return error(res, err.message || 'Error consultando casos de CRM', err.statusCode || 500);
+        }
+    }
+
+    /**
+     * GET /api/crm/tecnicos
+     * Técnicos con sedes asignadas y sus sedes (con o sin cuenta CRM vinculada).
+     */
+    async listarTecnicos(req, res) {
+        try {
+            const tecnicos = await sedeAsignacionService.listarResponsables();
+            return success(res, tecnicos);
+        } catch (err) {
+            logger.error('[CRM] Error listarTecnicos:', err);
+            return error(res, 'Error obteniendo técnicos y sedes asignadas', 500);
         }
     }
 
