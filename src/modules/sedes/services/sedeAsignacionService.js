@@ -1,6 +1,8 @@
 // src/modules/sedes/services/sedeAsignacionService.js
 import { SedeAsignacion, Sede, Personal, Rol, sequelize } from '../../../models/index.js';
 import logger from '../../../shared/utils/logger.js';
+import { Op } from 'sequelize';
+import { ROLES_TECNICOS, esRolTecnico } from './responsableSedePolicy.js';
 
 class SedeAsignacionService {
   /**
@@ -16,10 +18,20 @@ class SedeAsignacionService {
         throw new Error('La sede no existe');
       }
 
-      // Validar que el personal existe
-      const personal = await Personal.findByPk(personalId, { transaction: t });
+      // Validar que el personal existe y es técnico: este vínculo define de qué
+      // sedes es responsable (visitas, CRM), no dónde trabaja la persona.
+      const personal = await Personal.findByPk(personalId, {
+        include: [{ model: Rol, as: 'rol', attributes: ['nombre'] }],
+        transaction: t
+      });
       if (!personal) {
         throw new Error('El personal no existe');
+      }
+      if (!esRolTecnico(personal.rol?.nombre)) {
+        throw new Error(
+          `${personal.nombre} ${personal.apellido} no es técnico (rol: ${personal.rol?.nombre || 'sin rol'}). ` +
+          `Solo ${ROLES_TECNICOS.join(', ')} pueden quedar a cargo de una sede`
+        );
       }
 
       logger.info('Asignando técnico a sede:', {
@@ -260,13 +272,16 @@ class SedeAsignacionService {
       const tecnicos = await Personal.findAll({
         attributes: ['id', 'nombre', 'apellido', 'email', 'telefono'],
         where: { activo: true },
+        order: [['nombre', 'ASC'], ['apellido', 'ASC']],
         include: [
           {
+            // Antes filtraba por un rol 'Soporte' inexistente con required: false,
+            // así que devolvía a todo el personal activo.
             model: Rol,
             as: 'rol',
             attributes: ['nombre'],
-            where: { nombre: 'Soporte' },
-            required: false
+            where: { nombre: { [Op.in]: ROLES_TECNICOS } },
+            required: true
           }
         ]
       });

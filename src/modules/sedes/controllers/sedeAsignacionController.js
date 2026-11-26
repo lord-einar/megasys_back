@@ -147,6 +147,19 @@ class SedeAsignacionController {
       error(res, err.message || 'Error al obtener técnicos', 500);
     }
   });
+
+  /**
+   * GET /sedes/asignaciones/responsables
+   * Técnicos responsables con sus sedes, para mostrar de quién es cada sede
+   */
+  listarResponsables = asyncHandler(async (req, res) => {
+    try {
+      success(res, await sedeAsignacionService.listarResponsables(), 'Responsables de sede obtenidos correctamente');
+    } catch (err) {
+      logger.error('Error listando responsables de sede:', err);
+      error(res, 'Error al listar los responsables de sede', 500);
+    }
+  });
 }
 
 export default new SedeAsignacionController();
