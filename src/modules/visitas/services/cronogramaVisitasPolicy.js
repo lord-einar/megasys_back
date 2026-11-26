@@ -3,6 +3,7 @@
 // Reglas (ADR 0012):
 //   - Cada sede recibe 2 visitas por mes: una en cada mitad de los días de campo del mes.
 //   - Solo se visita en los días de campo del técnico, sin feriados ni ausencias.
+//   - Los grupos fijos van juntos ese día, sin sumar otras sedes.
 //   - Las sedes alejadas (sin otra sede a menos de umbralKm) se visitan solas ese día.
 //   - El resto se agrupa por cercanía, a lo sumo maxPorDia sedes por día, repartidas parejo.
 //   - Una sede que ya tiene visita en esa mitad del mes no se vuelve a programar.
@@ -135,44 +136,52 @@ function posicionesParejas(cantidad, total) {
 }
 
 /**
- * Arma los días de una tanda (media mes): una sede alejada por día y el resto
- * agrupado por cercanía en los días que quedan.
+ * Arma los días de una tanda (media mes). Cada grupo fijo y cada sede alejada
+ * ocupa un día propio; el resto se agrupa por cercanía en los días que quedan.
+ * @param {Array<Array>} p.fijos - grupos de sedes que van juntas siempre
  * @returns {{ dias: Array<{fecha, sedes}>, avisos: string[] }}
  */
-export function planificarTanda({ dias, ruta, alejadas, maxPorDia }) {
+export function planificarTanda({ dias, ruta, alejadas, fijos = [], maxPorDia }) {
     const avisos = [];
     let solas = alejadas;
     let resto = ruta;
     // Si no alcanzan los días para dejar solas a las alejadas, entran al recorrido.
-    if (solas.length > 0 && dias.length - solas.length < Math.ceil(resto.length / maxPorDia)) {
+    if (solas.length > 0 && dias.length - fijos.length - solas.length < Math.ceil(resto.length / maxPorDia)) {
         resto = ordenarPorCercania([...resto, ...solas]);
         solas = [];
     }
+    const bloques = [...fijos, ...solas.map(s => [s])];
 
-    const diasParaGrupos = Math.min(dias.length - solas.length, resto.length);
+    const diasParaGrupos = Math.min(dias.length - bloques.length, resto.length);
     const grupos = [];
     let inicio = 0;
     for (const tamanio of tamaniosParejos(resto.length, diasParaGrupos)) {
         grupos.push(resto.slice(inicio, inicio + tamanio));
         inicio += tamanio;
     }
-    if (resto.length > 0 && diasParaGrupos <= 0) {
-        avisos.push(`Sin días disponibles para ${resto.map(s => s.nombre).join(', ')}`);
-    }
-    if (grupos.some(g => g.length > maxPorDia)) {
+    // Sin días libres para el recorrido: va entero y se reparte con el resto de los días
+    if (resto.length > 0 && diasParaGrupos <= 0) grupos.push(resto);
+
+    // Los bloques (grupos fijos y sedes alejadas) se intercalan entre los grupos, repartidos parejo.
+    const unidades = [...grupos];
+    posicionesParejas(bloques.length, unidades.length + bloques.length)
+        .forEach((pos, i) => unidades.splice(pos, 0, bloques[i]));
+
+    // Con más unidades que días, varias comparten día (no se pierde ninguna sede).
+    const porFecha = new Map();
+    const indices = unidades.length <= dias.length
+        ? posicionesParejas(unidades.length, dias.length)
+        : unidades.map((_, i) => Math.floor((i * dias.length) / unidades.length));
+    unidades.forEach((sedes, i) => {
+        const fecha = dias[indices[i]];
+        porFecha.set(fecha, [...(porFecha.get(fecha) || []), ...sedes]);
+    });
+
+    const resultado = [...porFecha].map(([fecha, sedes]) => ({ fecha, sedes }));
+    if (resultado.some(d => d.sedes.length > maxPorDia)) {
         avisos.push(`Hay días con más de ${maxPorDia} sedes entre ${dias[0]} y ${dias[dias.length - 1]}: faltan días de campo`);
     }
-
-    // Las sedes alejadas se intercalan entre los grupos, repartidas parejo.
-    const unidades = [...grupos];
-    posicionesParejas(solas.length, unidades.length + solas.length)
-        .forEach((pos, i) => unidades.splice(pos, 0, [solas[i]]));
-
-    const fechas = posicionesParejas(unidades.length, dias.length).map(i => dias[i]);
-    return {
-        dias: unidades.map((sedes, i) => ({ fecha: fechas[i], sedes })),
-        avisos
-    };
+    return { dias: resultado, avisos };
 }
 
 /** Meses (año, mes 1-12) que toca el rango. */
@@ -191,7 +200,7 @@ const pad = (n) => String(n).padStart(2, '0');
 /**
  * Genera el cronograma de un técnico.
  * @param {Object} p
- * @param {Object} p.tecnico - { id, nombre, diasSemana, sedes: [{ id, nombre, lat, lng }], ausencias: ['YYYY-MM-DD'] }
+ * @param {Object} p.tecnico - { id, nombre, diasSemana, sedes: [{ id, nombre, lat, lng }], ausencias: ['YYYY-MM-DD'], grupos: [[sedeId]] }
  * @param {string} p.desde, p.hasta
  * @param {string[]} p.feriados
  * @param {Array<{sede_id, fecha}>} p.existentes - visitas ya programadas (no canceladas)
@@ -206,8 +215,14 @@ export function cronogramaDeTecnico({ tecnico, desde, hasta, feriados = [], exis
         avisos.push(`${tecnico.nombre}: sin ubicación cargada para ${sinCoordenadas.map(s => s.nombre).join(', ')} (se agrupan al final)`);
     }
 
-    const { alejadas, cercanas } = separarAlejadas(tecnico.sedes, umbralKm);
-    const ruta = ordenarPorCercania(cercanas);
+    // Grupos fijos: sedes que van juntas siempre (ids). Sus sedes salen del recorrido.
+    const fijos = (tecnico.grupos || [])
+        .map(ids => tecnico.sedes.filter(sede => ids.includes(sede.id)))
+        .filter(g => g.length > 0);
+    const enGrupo = new Set(fijos.flat().map(sede => sede.id));
+    const { alejadas: todasAlejadas, cercanas } = separarAlejadas(tecnico.sedes, umbralKm);
+    const alejadas = todasAlejadas.filter(sede => !enGrupo.has(sede.id));
+    const ruta = ordenarPorCercania(cercanas.filter(sede => !enGrupo.has(sede.id)));
     const ausente = new Set(tecnico.ausencias || []);
 
     for (const { anio, mes } of mesesDelRango(desde, hasta)) {
@@ -250,6 +265,7 @@ export function cronogramaDeTecnico({ tecnico, desde, hasta, feriados = [], exis
                 dias,
                 ruta: ruta.filter(pendiente),
                 alejadas: alejadas.filter(pendiente),
+                fijos: fijos.map(g => g.filter(pendiente)).filter(g => g.length > 0),
                 maxPorDia
             });
             avisos.push(...plan.avisos.map(a => `${tecnico.nombre}: ${a}`));

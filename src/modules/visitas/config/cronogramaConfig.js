@@ -21,6 +21,14 @@ export const FERIADOS = [
 export const UMBRAL_SEDE_ALEJADA_KM = 15;
 export const MAX_SEDES_POR_DIA = 3;
 
+// Sedes que se visitan siempre juntas ese día (por nombre de sede). Tienen prioridad
+// sobre el agrupamiento por cercanía y no se les suman otras sedes.
+export const GRUPOS_FIJOS = [
+    ['Center', 'Fiter Center', 'Fiter Microcentro'],
+    ['Barracas', 'Puerto Madero'],
+    ['Fiter Lomas', 'Fiter Adrogué']
+];
+
 export const MOTIVO_CRONOGRAMA = 'Visita programada (cronograma)';
 
 // Ubicación aproximada de cada sede, a partir de su dirección. Sirve solo para

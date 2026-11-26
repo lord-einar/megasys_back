@@ -14,6 +14,7 @@ import {
     UMBRAL_SEDE_ALEJADA_KM,
     MAX_SEDES_POR_DIA,
     MOTIVO_CRONOGRAMA,
+    GRUPOS_FIJOS,
     COORDENADAS_SEDES
 } from '../config/cronogramaConfig.js';
 
@@ -56,6 +57,7 @@ class CronogramaVisitasService {
             nombre: `${t.nombre} ${t.apellido}`,
             diasSemana: t.diasSemana,
             ausencias: fechasDeAusencias(ausencias.filter(a => a.personal_id === t.id)),
+            grupos: GRUPOS_FIJOS.map(nombres => t.sedes.filter(s => nombres.includes(s.nombre_sede)).map(s => s.id)),
             sedes: t.sedes.map(s => {
                 const coordenadas = COORDENADAS_SEDES[s.nombre_sede];
                 return { id: s.id, nombre: s.nombre_sede, lat: coordenadas?.[0], lng: coordenadas?.[1] };
