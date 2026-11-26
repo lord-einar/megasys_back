@@ -21,59 +21,52 @@ export const FERIADOS = [
 export const UMBRAL_SEDE_ALEJADA_KM = 15;
 export const MAX_SEDES_POR_DIA = 3;
 
-// Sedes que se visitan siempre juntas ese día (por nombre de sede). Tienen prioridad
-// sobre el agrupamiento por cercanía y no se les suman otras sedes.
-export const GRUPOS_FIJOS = [
-    ['Center', 'Fiter Center', 'Fiter Microcentro'],
-    ['Barracas', 'Puerto Madero'],
-    ['Fiter Lomas', 'Fiter Adrogué']
-];
-
 export const MOTIVO_CRONOGRAMA = 'Visita programada (cronograma)';
 
-// Ubicación aproximada de cada sede, a partir de su dirección. Sirve solo para
-// agrupar sedes cercanas en el mismo día; una sede que no figure acá se agrupa al final.
+// Ubicación de cada sede, geocodificada desde su dirección con OpenStreetMap (Nominatim)
+// el 26/11/2026; las que no se encontraron con número se ubicaron a mano.
+// Sirve solo para agrupar sedes cercanas; una sede que no figure acá se agrupa al final.
 export const COORDENADAS_SEDES = {
-    'Alcorta': [-34.5765, -58.4035],
-    'Almagro': [-34.6028, -58.4205],
-    'Alto Palermo': [-34.5880, -58.4105],
-    'Ateneo': [-34.6060, -58.3925],
-    'Barracas': [-34.6455, -58.3870],
-    'Barrio Norte': [-34.5960, -58.3920],
-    'Belgrano': [-34.5615, -58.4565],
-    'Caballito': [-34.6180, -58.4390],
-    'Center': [-34.6010, -58.3715],
-    'Devoto': [-34.6010, -58.5170],
-    'Distrito Arcos': [-34.5800, -58.4250],
-    'Distrito Tecnológico': [-34.6370, -58.4045],
-    'Fiter Abasto': [-34.6040, -58.4095],
-    'Fiter Adrogué': [-34.7990, -58.3905],
-    'Fiter Almagro': [-34.6110, -58.4195],
-    'Fiter Almagro 2': [-34.6030, -58.4220],
-    'Fiter Barrio Norte': [-34.5930, -58.4080],
-    'Fiter Caballito': [-34.6200, -58.4400],
-    'Fiter Caballito 2': [-34.6130, -58.4370],
-    'Fiter Caballito 3': [-34.6135, -58.4230],
-    'Fiter Center': [-34.5990, -58.3760],
-    'Fiter Cid Campeador': [-34.6110, -58.4450],
-    'Fiter Congreso': [-34.6110, -58.3980],
-    'Fiter Flores': [-34.6280, -58.4620],
-    'Fiter Hollywood': [-34.5865, -58.4370],
-    'Fiter Lomas': [-34.7620, -58.4010],
-    'Fiter Microcentro': [-34.6020, -58.3790],
-    'Fiter Núñez': [-34.5460, -58.4690],
-    'Fiter Palermo': [-34.5800, -58.4290],
-    'Fiter Quilmes': [-34.7230, -58.2560],
-    'Floresta': [-34.6150, -58.4900],
-    'Gonnet': [-34.8790, -58.0170],
-    'La Imprenta': [-34.5650, -58.4400],
-    'Martínez I': [-34.4920, -58.5040],
-    'Martínez II': [-34.4960, -58.5140],
-    'Núñez': [-34.5410, -58.4600],
-    'Olivos': [-34.5090, -58.4900],
-    'Pilar': [-34.4400, -58.8650],
-    'Puerto Madero': [-34.6150, -58.3640],
-    'Racing Club': [-34.6675, -58.3680],
-    'Recoleta': [-34.5940, -58.3960],
-    'Villa Crespo': [-34.5960, -58.4440]
+    'Alcorta': [-34.577, -58.403],
+    'Almagro': [-34.6023, -58.4187],
+    'Alto Palermo': [-34.5878, -58.4094],
+    'Ateneo': [-34.6076, -58.3933],
+    'Barracas': [-34.6491, -58.3764],
+    'Barrio Norte': [-34.5955, -58.3905],
+    'Belgrano': [-34.5602, -58.457],
+    'Caballito': [-34.6196, -58.4424],
+    'Center': [-34.6039, -58.3724],
+    'Devoto': [-34.6008, -58.514],
+    'Distrito Arcos': [-34.5795, -58.4255],
+    'Distrito Tecnológico': [-34.6372, -58.4064],
+    'Fiter Abasto': [-34.6042, -58.4109],
+    'Fiter Adrogué': [-34.799, -58.389],
+    'Fiter Almagro': [-34.6138, -58.4204],
+    'Fiter Almagro 2': [-34.5981, -58.4203],
+    'Fiter Barrio Norte': [-34.5948, -58.4082],
+    'Fiter Caballito': [-34.6204, -58.4393],
+    'Fiter Caballito 2': [-34.6177, -58.4369],
+    'Fiter Caballito 3': [-34.6148, -58.4289],
+    'Fiter Center': [-34.5991, -58.3754],
+    'Fiter Cid Campeador': [-34.6084, -58.4426],
+    'Fiter Congreso': [-34.6099, -58.3973],
+    'Fiter Flores': [-34.6281, -58.4574],
+    'Fiter Hollywood': [-34.5859, -58.4365],
+    'Fiter Lomas': [-34.764, -58.3985],
+    'Fiter Microcentro': [-34.6024, -58.3786],
+    'Fiter Núñez': [-34.548, -58.47],
+    'Fiter Palermo': [-34.5788, -58.4282],
+    'Fiter Quilmes': [-34.72, -58.2571],
+    'Floresta': [-34.6215, -58.4905],
+    'Gonnet': [-34.8722, -58.0292],
+    'La Imprenta': [-34.5649, -58.4365],
+    'Martínez I': [-34.4935, -58.5065],
+    'Martínez II': [-34.4873, -58.4994],
+    'Núñez': [-34.5417, -58.4627],
+    'Olivos': [-34.5079, -58.4793],
+    'Pilar': [-34.444, -58.867],
+    'Puerto Madero': [-34.6164, -58.3655],
+    'Racing Club': [-34.6634, -58.363],
+    'Recoleta': [-34.5947, -58.395],
+    'Villa Crespo': [-34.5975, -58.445]
 };

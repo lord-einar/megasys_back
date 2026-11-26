@@ -25,6 +25,8 @@ import Auditoria from './Auditoria.js';
 import Visita from './Visita.js';
 import VisitaRecurrencia from './VisitaRecurrencia.js';
 import AusenciaTecnico from './AusenciaTecnico.js';
+import GrupoVisita from './GrupoVisita.js';
+import GrupoVisitaSede from './GrupoVisitaSede.js';
 import VisitaSolicitudPrevia from './VisitaSolicitudPrevia.js';
 import VisitaInforme from './VisitaInforme.js';
 import VisitaProblemaResuelto from './VisitaProblemaResuelto.js';
@@ -584,6 +586,22 @@ AusenciaTecnico.belongsTo(Personal, {
   as: 'personal'
 });
 
+// GrupoVisita <-> Sede (grupos del cronograma de visitas)
+GrupoVisita.belongsToMany(Sede, {
+  through: GrupoVisitaSede,
+  foreignKey: 'grupo_id',
+  otherKey: 'sede_id',
+  as: 'sedes'
+});
+GrupoVisita.hasMany(GrupoVisitaSede, {
+  foreignKey: 'grupo_id',
+  as: 'integrantes'
+});
+GrupoVisitaSede.belongsTo(GrupoVisita, {
+  foreignKey: 'grupo_id',
+  as: 'grupo'
+});
+
 // Visita -> VisitaSolicitudPrevia
 Visita.hasMany(VisitaSolicitudPrevia, {
   foreignKey: 'visita_id',
@@ -968,6 +986,8 @@ const models = {
   Visita,
   VisitaRecurrencia,
   AusenciaTecnico,
+  GrupoVisita,
+  GrupoVisitaSede,
   VisitaSolicitudPrevia,
   VisitaInforme,
   VisitaProblemaResuelto,
@@ -1038,6 +1058,8 @@ export {
   Visita,
   VisitaRecurrencia,
   AusenciaTecnico,
+  GrupoVisita,
+  GrupoVisitaSede,
   VisitaSolicitudPrevia,
   VisitaInforme,
   VisitaProblemaResuelto,

@@ -229,6 +229,21 @@ class SedeAsignacionService {
   }
 
   /**
+   * Responsable activo de cada sede pedida: { sedeId: personalId | null }.
+   * Las sedes que no existen no aparecen en el resultado.
+   */
+  async responsablesDeSedes(sedeIds) {
+    const sedes = await Sede.findAll({ where: { id: sedeIds }, attributes: ['id'] });
+    const asignaciones = await SedeAsignacion.findAll({
+      where: { sede_id: sedeIds, activo: true },
+      attributes: ['sede_id', 'personal_id']
+    });
+    const responsables = Object.fromEntries(sedes.map(s => [s.id, null]));
+    for (const a of asignaciones) responsables[a.sede_id] = a.personal_id;
+    return responsables;
+  }
+
+  /**
    * Cuentas de Dynamics 365 de las sedes asignadas a un técnico. Las sedes sin
    * vincular al CRM (sedes.crm_account_id) no aportan casos.
    */

@@ -7,6 +7,7 @@ import TransactionWrapper from '../../../shared/utils/transactionWrapper.js';
 import logger from '../../../shared/utils/logger.js';
 import sedeAsignacionService from '../../sedes/services/sedeAsignacionService.js';
 import { generarCronograma, fechasDeAusencias } from './cronogramaVisitasPolicy.js';
+import grupoVisitaService from './grupoVisitaService.js';
 import {
     DIAS_DE_CAMPO_POR_EMAIL,
     DIAS_DE_CAMPO_POR_DEFECTO,
@@ -14,7 +15,6 @@ import {
     UMBRAL_SEDE_ALEJADA_KM,
     MAX_SEDES_POR_DIA,
     MOTIVO_CRONOGRAMA,
-    GRUPOS_FIJOS,
     COORDENADAS_SEDES
 } from '../config/cronogramaConfig.js';
 
@@ -52,12 +52,14 @@ class CronogramaVisitasService {
             raw: true
         });
 
+        const grupos = await grupoVisitaService.gruposParaCronograma();
+
         const entrada = tecnicos.map(t => ({
             id: t.id,
             nombre: `${t.nombre} ${t.apellido}`,
             diasSemana: t.diasSemana,
             ausencias: fechasDeAusencias(ausencias.filter(a => a.personal_id === t.id)),
-            grupos: GRUPOS_FIJOS.map(nombres => t.sedes.filter(s => nombres.includes(s.nombre_sede)).map(s => s.id)),
+            grupos,
             sedes: t.sedes.map(s => {
                 const coordenadas = COORDENADAS_SEDES[s.nombre_sede];
                 return { id: s.id, nombre: s.nombre_sede, lat: coordenadas?.[0], lng: coordenadas?.[1] };
@@ -78,7 +80,10 @@ class CronogramaVisitasService {
             desde,
             hasta,
             feriados: FERIADOS.filter(f => f >= desde && f <= hasta),
-            tecnicos: tecnicos.map(t => ({ id: t.id, nombre: t.nombre, apellido: t.apellido, diasSemana: t.diasSemana, sedes: t.sedes.length })),
+            tecnicos: tecnicos.map(t => ({
+                id: t.id, nombre: t.nombre, apellido: t.apellido, diasSemana: t.diasSemana,
+                sedes: t.sedes.map(s => ({ id: s.id, nombre_sede: s.nombre_sede }))
+            })),
             visitas,
             avisos
         };
