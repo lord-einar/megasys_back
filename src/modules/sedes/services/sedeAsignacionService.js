@@ -34,13 +34,14 @@ class SedeAsignacionService {
         personalNombre: personal.nombre
       });
 
-      // Desactivar asignaciones previas de este personal a esta sede
+      // Una sede tiene un solo técnico responsable: cerrar cualquier asignación
+      // activa de la sede (de este u otro técnico) antes de crear la nueva.
+      // De esto depende el alcance de visitas (visitaAlcancePolicy).
       await SedeAsignacion.update(
         { activo: false, fecha_fin_asignacion: new Date() },
         {
           where: {
             sede_id: sedeId,
-            personal_id: personalId,
             activo: true
           },
           transaction: t

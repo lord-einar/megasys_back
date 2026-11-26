@@ -47,9 +47,9 @@ router.use(requireLegacyAccess);
 /**
  * GET /api/visitas/checklist-items
  * Listar todos los items del checklist
- * Acceso: helpdesk+
+ * Acceso: support+ (el técnico lo necesita para completar el informe)
  */
-router.get('/', requireRole('helpdesk'), checklistItemController.listar.bind(checklistItemController));
+router.get('/', requireRole('support'), checklistItemController.listar.bind(checklistItemController));
 
 /**
  * GET /api/visitas/checklist-items/:id

@@ -1,6 +1,7 @@
 import { Visita, VisitaInforme, VisitaProblemaResuelto, CategoriaProblema, Sede, Personal, sequelize } from '../../../models/index.js';
 import { Op } from 'sequelize';
 import logger from '../../../shared/utils/logger.js';
+import visitaAlcanceService from './visitaAlcanceService.js';
 
 class VisitaReportService {
     /**
@@ -48,7 +49,8 @@ class VisitaReportService {
             where.tipo = filtros.tipo;
         }
 
-        return where;
+        // Sedes asignadas del usuario (visitaAlcancePolicy)
+        return visitaAlcanceService.aplicarAWhere(where, filtros.alcance);
     }
 
     /**
@@ -194,6 +196,18 @@ class VisitaReportService {
                 "s.pais != 'Uruguay'",
                 "s.nombre_sede NOT IN ('Central', 'Depósito')"
             ];
+            // Alcance por sedes asignadas: sus sedes (aunque tengan 0 visitas) más
+            // las sedes ajenas donde tiene visitas asignadas a su nombre.
+            if (filtros.alcance) {
+                const sedesPropias = filtros.alcance.sedeIds.length > 0 ? 's.id IN (:alcance_sedes)' : 'FALSE';
+                const visitasPropias = filtros.alcance.sedeIds.length > 0
+                    ? '(v.sede_id IN (:alcance_sedes) OR v.tecnico_asignado_id = :alcance_tecnico)'
+                    : 'v.tecnico_asignado_id = :alcance_tecnico';
+                joinConditions.push(visitasPropias);
+                whereConditions.push(`(${sedesPropias} OR v.id IS NOT NULL)`);
+                replacements.alcance_sedes = filtros.alcance.sedeIds;
+                replacements.alcance_tecnico = filtros.alcance.tecnicoId;
+            }
             if (filtros.sede_ids) {
                 whereConditions.push('s.id::text = :sede_id_filter');
                 replacements.sede_id_filter = Array.isArray(filtros.sede_ids)

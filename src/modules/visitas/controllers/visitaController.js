@@ -1,5 +1,6 @@
 import visitaService from '../services/visitaService.js';
 import visitaReportService from '../services/visitaReportService.js';
+import visitaAlcanceService from '../services/visitaAlcanceService.js';
 import { VisitaChecklistItem } from '../../../models/index.js';
 import { success, error } from '../../../shared/utils/response.js';
 import logger from '../../../shared/utils/logger.js';
@@ -14,7 +15,7 @@ class VisitaController {
                 limit: req.query.limit
             };
 
-            const resultado = await visitaService.listar(filtros, paginacion);
+            const resultado = await visitaService.listar(filtros, paginacion, req.alcanceVisitas);
             return success(res, resultado);
         } catch (err) {
             return error(res, err.message || 'Error al listar visitas', 500);
@@ -78,7 +79,7 @@ class VisitaController {
                 throw new Error('Mes y año son requeridos');
             }
 
-            const eventos = await visitaService.obtenerCalendario(parseInt(mes), parseInt(anio), tecnico_id);
+            const eventos = await visitaService.obtenerCalendario(parseInt(mes), parseInt(anio), tecnico_id, req.alcanceVisitas);
             return success(res, eventos);
         } catch (err) {
             return error(res, err.message || "Error en la operación", 500);
@@ -102,6 +103,16 @@ class VisitaController {
             return success(res, { message: 'Solicitud registrada correctamente', solicitud });
         } catch (err) {
             return error(res, err.message || "Error en la operación", 500);
+        }
+    }
+
+    async obtenerMiAlcance(req, res) {
+        try {
+            const alcance = await visitaAlcanceService.obtenerMiAlcance(req.user);
+            return success(res, alcance);
+        } catch (err) {
+            logger.error('Error obteniendo alcance de visitas:', err);
+            return error(res, 'Error al obtener las sedes asignadas', 500);
         }
     }
 
@@ -176,7 +187,7 @@ class VisitaController {
         try {
             const { fecha_desde, fecha_hasta } = req.query;
 
-            const stats = await visitaService.obtenerEstadisticas(fecha_desde, fecha_hasta);
+            const stats = await visitaService.obtenerEstadisticas(fecha_desde, fecha_hasta, req.alcanceVisitas);
             return success(res, stats);
         } catch (err) {
             logger.error('Error obteniendo estadísticas:', err);
@@ -247,7 +258,8 @@ class VisitaController {
                 tecnico_ids: req.query.tecnico_ids ? req.query.tecnico_ids.split(',') : undefined,
                 sede_ids: req.query.sede_ids ? req.query.sede_ids.split(',') : undefined,
                 estado: req.query.estado,
-                tipo: req.query.tipo
+                tipo: req.query.tipo,
+                alcance: req.alcanceVisitas
             };
 
             // visitaReportService ya importado al inicio del archivo
