@@ -30,7 +30,8 @@ router.get('/resumen', crmController.obtenerResumen.bind(crmController));
 router.get('/cuentas', crmController.listarAccounts.bind(crmController));
 router.get('/cuentas/:accountId/casos', crmController.listarCasosPorSede.bind(crmController));
 
-// Casos de soporte
+// Casos de soporte (?tecnicoId= filtra por las sedes asignadas al técnico)
+router.get('/tecnicos', crmController.listarTecnicos.bind(crmController));
 router.get('/casos', crmController.listarCasos.bind(crmController));
 router.get('/casos/:id', crmController.obtenerCaso.bind(crmController));
 

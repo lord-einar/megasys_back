@@ -183,7 +183,7 @@ class SedeAsignacionService {
           {
             model: Sede,
             as: 'sede',
-            attributes: ['id', 'nombre_sede', 'direccion', 'localidad', 'provincia']
+            attributes: ['id', 'nombre_sede', 'direccion', 'localidad', 'provincia', 'crm_account_id']
           }
         ],
         order: [['fecha_asignacion', 'DESC']]
@@ -194,6 +194,47 @@ class SedeAsignacionService {
       logger.error('Error obteniendo sedes asignadas:', error);
       throw error;
     }
+  }
+
+  /**
+   * Técnicos con al menos una sede asignada, cada uno con sus sedes activas.
+   * Lo usa el selector de técnico de Soporte CRM.
+   */
+  async listarResponsables() {
+    try {
+      const asignaciones = await SedeAsignacion.findAll({
+        where: { activo: true },
+        include: [
+          { model: Personal, as: 'personal', attributes: ['id', 'nombre', 'apellido'], where: { activo: true } },
+          { model: Sede, as: 'sede', attributes: ['id', 'nombre_sede', 'crm_account_id'] }
+        ]
+      });
+
+      const porTecnico = new Map();
+      for (const { personal, sede } of asignaciones) {
+        if (!personal || !sede) continue;
+        if (!porTecnico.has(personal.id)) {
+          porTecnico.set(personal.id, { id: personal.id, nombre: personal.nombre, apellido: personal.apellido, sedes: [] });
+        }
+        porTecnico.get(personal.id).sedes.push({ id: sede.id, nombre_sede: sede.nombre_sede, crm_account_id: sede.crm_account_id });
+      }
+
+      return [...porTecnico.values()]
+        .map(t => ({ ...t, sedes: t.sedes.sort((a, b) => a.nombre_sede.localeCompare(b.nombre_sede)) }))
+        .sort((a, b) => `${a.nombre} ${a.apellido}`.localeCompare(`${b.nombre} ${b.apellido}`));
+    } catch (error) {
+      logger.error('Error listando responsables de sede:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Cuentas de Dynamics 365 de las sedes asignadas a un técnico. Las sedes sin
+   * vincular al CRM (sedes.crm_account_id) no aportan casos.
+   */
+  async cuentasCrmDeTecnico(personalId) {
+    const asignaciones = await this.obtenerSedesAsignadas(personalId);
+    return [...new Set(asignaciones.map(a => a.sede?.crm_account_id).filter(Boolean))];
   }
 
   /**
