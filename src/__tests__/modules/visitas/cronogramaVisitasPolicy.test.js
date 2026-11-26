@@ -145,6 +145,28 @@ describe('cronogramaDeTecnico()', () => {
         expect(Object.values(contar([...hechas, ...nuevas])).every(n => n === 2)).toBe(true);
     });
 
+    it('los grupos fijos van juntos y solos ese día, aunque no sean los más cercanos', () => {
+        // A y C no son vecinas: por cercanía irían A+B y C+D
+        const { visitas } = cronogramaDeTecnico({
+            tecnico: { ...tecnico, grupos: [['A', 'C']] }, desde: '2026-12-01', hasta: '2026-12-31'
+        });
+        const porDia = {}
+        visitas.forEach(v => (porDia[v.fecha] ??= []).push(v.sede_id))
+        const diasConA = Object.values(porDia).filter(s => s.includes('A'))
+        expect(diasConA).toHaveLength(2)
+        diasConA.forEach(s => expect(s.sort()).toEqual(['A', 'C']))
+        expect(contar(visitas)).toEqual({ A: 2, B: 2, C: 2, D: 2, L: 2 })
+    });
+
+    it('con más grupos que días comparte días sin perder sedes', () => {
+        const { visitas, avisos } = cronogramaDeTecnico({
+            tecnico: { ...tecnico, diasSemana: [2], grupos: [['A'], ['B'], ['C'], ['D']] },
+            desde: '2026-12-01', hasta: '2026-12-31'
+        });
+        expect(contar(visitas)).toEqual({ A: 2, B: 2, C: 2, D: 2, L: 2 });
+        expect(avisos).toEqual([]);
+    });
+
     it('no repite una sede que ya tiene visita en esa mitad del mes', () => {
         const { visitas } = cronogramaDeTecnico({
             tecnico, desde: '2026-12-01', hasta: '2026-12-31',
