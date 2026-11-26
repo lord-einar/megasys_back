@@ -24,6 +24,7 @@ import HistoricoInventario from './HistoricoInventario.js';
 import Auditoria from './Auditoria.js';
 import Visita from './Visita.js';
 import VisitaRecurrencia from './VisitaRecurrencia.js';
+import AusenciaTecnico from './AusenciaTecnico.js';
 import VisitaSolicitudPrevia from './VisitaSolicitudPrevia.js';
 import VisitaInforme from './VisitaInforme.js';
 import VisitaProblemaResuelto from './VisitaProblemaResuelto.js';
@@ -570,6 +571,16 @@ VisitaRecurrencia.belongsTo(Personal, {
   as: 'tecnicoAsignado'
 });
 
+// AusenciaTecnico -> Personal
+Personal.hasMany(AusenciaTecnico, {
+  foreignKey: 'personal_id',
+  as: 'ausencias'
+});
+AusenciaTecnico.belongsTo(Personal, {
+  foreignKey: 'personal_id',
+  as: 'personal'
+});
+
 // Visita -> VisitaSolicitudPrevia
 Visita.hasMany(VisitaSolicitudPrevia, {
   foreignKey: 'visita_id',
@@ -932,6 +943,7 @@ const models = {
   // Módulo Visitas
   Visita,
   VisitaRecurrencia,
+  AusenciaTecnico,
   VisitaSolicitudPrevia,
   VisitaInforme,
   VisitaProblemaResuelto,
@@ -998,6 +1010,7 @@ export {
   SedeServicio,
   Visita,
   VisitaRecurrencia,
+  AusenciaTecnico,
   VisitaSolicitudPrevia,
   VisitaInforme,
   VisitaProblemaResuelto,

@@ -2,6 +2,7 @@ import express from 'express';
 const router = express.Router();
 import visitaController from '../controllers/visitaController.js';
 import visitaImagenController, { uploadMiddleware } from '../controllers/visitaImagenController.js';
+import cronogramaController from '../controllers/cronogramaController.js';
 import { authenticate } from '../../auth/middleware/authMiddleware.js';
 import { requireRole, requireLegacyAccess } from '../../auth/middleware/roleMiddleware.js';
 import { publicEndpointLimiter } from '../../../shared/middleware/rateLimiter.js';
@@ -86,6 +87,26 @@ const alcance = cargarAlcanceVisitas();
 
 // Calendario y Listas (lectura - super_admin, helpdesk, support; support limitado a su alcance)
 router.get('/mi-alcance', requireRole('support'), visitaController.obtenerMiAlcance);
+
+// Cronograma de visitas programadas y ausencias de técnicos (ADR 0012).
+// Van antes de '/:id' para que no las tome esa ruta.
+const validarRango = (origen) => [
+  origen('desde').isISO8601({ strict: true }).withMessage('Fecha desde inválida'),
+  origen('hasta').isISO8601({ strict: true }).withMessage('Fecha hasta inválida'),
+  validate
+];
+const validarAusencia = [
+  body('personal_id').isUUID().withMessage('Técnico inválido'),
+  body('fecha_desde').isISO8601({ strict: true }).withMessage('Fecha desde inválida'),
+  body('fecha_hasta').isISO8601({ strict: true }).withMessage('Fecha hasta inválida'),
+  body('motivo').optional().isString().isLength({ max: 255 }),
+  validate
+];
+router.get('/cronograma/propuesta', requireRole('super_admin'), validarRango(query), cronogramaController.proponer);
+router.post('/cronograma', requireRole('super_admin'), validarRango(body), cronogramaController.generar);
+router.get('/ausencias', requireRole('super_admin'), cronogramaController.listarAusencias);
+router.post('/ausencias', requireRole('super_admin'), validarAusencia, cronogramaController.crearAusencia);
+router.delete('/ausencias/:id', requireRole('super_admin'), param('id').isUUID(), validate, cronogramaController.eliminarAusencia);
 router.get('/calendario', requireRole('support'), alcanceListado, visitaController.obtenerCalendario);
 router.get('/checklist-items', requireRole('support'), visitaController.obtenerChecklistItems);
 router.get('/estadisticas', requireRole('support'), alcanceListado, visitaController.obtenerEstadisticas);
