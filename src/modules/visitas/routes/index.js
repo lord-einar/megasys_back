@@ -7,6 +7,7 @@ import { requireRole, requireLegacyAccess } from '../../auth/middleware/roleMidd
 import { publicEndpointLimiter } from '../../../shared/middleware/rateLimiter.js';
 import { body, param } from 'express-validator';
 import validate from '../../../shared/middleware/validation.js';
+import { cargarAlcanceVisitas, exigirVisitaEnAlcance, exigirSedeEnAlcance } from '../middleware/alcanceVisitas.js';
 
 // Validaciones
 const validarCrearVisita = [
@@ -78,27 +79,33 @@ router.post('/feedback/:token', publicEndpointLimiter, validarAgregarFeedback, v
 router.use(authenticate);
 router.use(requireLegacyAccess);
 
-// Calendario y Listas (lectura - super_admin, support, helpdesk)
-router.get('/calendario', requireRole('helpdesk'), visitaController.obtenerCalendario);
-router.get('/checklist-items', requireRole('helpdesk'), visitaController.obtenerChecklistItems);
-router.get('/estadisticas', requireRole('support'), visitaController.obtenerEstadisticas);
-router.get('/reportes/dashboard', requireRole('super_admin', 'support', 'helpdesk'), visitaController.obtenerDashboard);
-router.get('/', requireRole('helpdesk'), visitaController.listar);
+// Alcance por sedes asignadas (ver visitaAlcancePolicy): los listados aceptan
+// ?solo_mis_sedes=true; el detalle y las acciones solo aplican la restricción obligatoria.
+const alcanceListado = cargarAlcanceVisitas({ permitirFiltro: true });
+const alcance = cargarAlcanceVisitas();
+
+// Calendario y Listas (lectura - super_admin, helpdesk, support; support limitado a su alcance)
+router.get('/mi-alcance', requireRole('support'), visitaController.obtenerMiAlcance);
+router.get('/calendario', requireRole('support'), alcanceListado, visitaController.obtenerCalendario);
+router.get('/checklist-items', requireRole('support'), visitaController.obtenerChecklistItems);
+router.get('/estadisticas', requireRole('support'), alcanceListado, visitaController.obtenerEstadisticas);
+router.get('/reportes/dashboard', requireRole('super_admin', 'support', 'helpdesk'), alcanceListado, visitaController.obtenerDashboard);
+router.get('/', requireRole('support'), alcanceListado, visitaController.listar);
 
 // CRUD Visitas
-router.post('/', requireRole('support'), validarCrearVisita, visitaController.crear);
-router.get('/:id', requireRole('helpdesk'), param('id').isUUID(), validate, visitaController.obtener);
-router.put('/:id', requireRole('support'), validarActualizarVisita, visitaController.actualizar);
+router.post('/', requireRole('support'), validarCrearVisita, alcance, exigirSedeEnAlcance, visitaController.crear);
+router.get('/:id', requireRole('support'), param('id').isUUID(), validate, alcance, exigirVisitaEnAlcance, visitaController.obtener);
+router.put('/:id', requireRole('support'), validarActualizarVisita, alcance, exigirVisitaEnAlcance, exigirSedeEnAlcance, visitaController.actualizar);
 router.delete('/:id', requireRole('super_admin'), param('id').isUUID(), validate, visitaController.eliminar);
 
 // Acciones específicas
-router.post('/:id/realizada', requireRole('support'), validarMarcarRealizada, visitaController.marcarRealizada);
-router.post('/:id/cancelar', requireRole('support'), validarCancelar, visitaController.cancelar);
-router.post('/:id/reprogramar', requireRole('support'), validarReprogramar, visitaController.reprogramar);
-router.post('/:id/aviso', requireRole('support'), param('id').isUUID(), validate, visitaController.enviarAviso);
+router.post('/:id/realizada', requireRole('support'), validarMarcarRealizada, alcance, exigirVisitaEnAlcance, visitaController.marcarRealizada);
+router.post('/:id/cancelar', requireRole('support'), validarCancelar, alcance, exigirVisitaEnAlcance, visitaController.cancelar);
+router.post('/:id/reprogramar', requireRole('support'), validarReprogramar, alcance, exigirVisitaEnAlcance, visitaController.reprogramar);
+router.post('/:id/aviso', requireRole('support'), param('id').isUUID(), validate, alcance, exigirVisitaEnAlcance, visitaController.enviarAviso);
 
 // Imágenes de visita
-router.post('/:id/imagenes', requireRole('support'), uploadMiddleware, visitaImagenController.subir);
-router.delete('/:id/imagenes/:imagenId', requireRole('support'), param('id').isUUID(), param('imagenId').isUUID(), validate, visitaImagenController.eliminar);
+router.post('/:id/imagenes', requireRole('support'), param('id').isUUID(), validate, alcance, exigirVisitaEnAlcance, uploadMiddleware, visitaImagenController.subir);
+router.delete('/:id/imagenes/:imagenId', requireRole('support'), param('id').isUUID(), param('imagenId').isUUID(), validate, alcance, exigirVisitaEnAlcance, visitaImagenController.eliminar);
 
 export default router;

@@ -18,6 +18,7 @@ import logger from '../../../shared/utils/logger.js';
 import { randomUUID as uuidv4 } from 'node:crypto';
 import TransactionWrapper from '../../../shared/utils/transactionWrapper.js';
 import { detectarCambiosInforme, generarResumenCambios } from '../utils/informeChangesDetector.js';
+import visitaAlcanceService from './visitaAlcanceService.js';
 
 class VisitaService {
     /**
@@ -56,7 +57,7 @@ class VisitaService {
     /**
      * Listar visitas con filtros y paginación
      */
-    async listar(filtros = {}, paginacion = {}) {
+    async listar(filtros = {}, paginacion = {}, alcance = null) {
         try {
             const {
                 sede_id,
@@ -85,7 +86,7 @@ class VisitaService {
             }
 
             const { count, rows } = await Visita.findAndCountAll({
-                where,
+                where: visitaAlcanceService.aplicarAWhere(where, alcance),
                 include: [
                     { model: Sede, as: 'sedePrincipal', attributes: ['id', 'nombre_sede'] },
                     { model: Personal, as: 'tecnicoAsignado', attributes: ['id', 'nombre', 'apellido', 'color'] }
@@ -615,7 +616,7 @@ class VisitaService {
     /**
      * Obtener vista de calendario mensual
      */
-    async obtenerCalendario(mes, anio, tecnicoId = null) {
+    async obtenerCalendario(mes, anio, tecnicoId = null, alcance = null) {
         try {
             const fechaInicio = new Date(anio, mes - 1, 1);
             const fechaFin = new Date(anio, mes, 0);
@@ -633,7 +634,7 @@ class VisitaService {
             if (tecnicoId) where.tecnico_asignado_id = tecnicoId;
 
             const visitas = await Visita.findAll({
-                where,
+                where: visitaAlcanceService.aplicarAWhere(where, alcance),
                 include: [
                     { model: Sede, as: 'sedePrincipal', attributes: ['nombre_sede'] },
                     { model: Personal, as: 'tecnicoAsignado', attributes: ['nombre', 'apellido', 'id', 'color'] }
@@ -834,9 +835,9 @@ class VisitaService {
     /**
      * Obtener estadísticas de visitas (excluir visitas futuras por defecto)
      */
-    async obtenerEstadisticas(fechaDesde, fechaHasta) {
+    async obtenerEstadisticas(fechaDesde, fechaHasta, alcance = null) {
         try {
-            const where = {};
+            let where = {};
             const hoy = new Date();
             hoy.setHours(23, 59, 59, 999); // Fin del día de hoy
 
@@ -853,6 +854,8 @@ class VisitaService {
                 // Por defecto, solo visitas hasta hoy (excluir programadas a futuro)
                 where.fecha = { [Op.lte]: hoy };
             }
+
+            where = visitaAlcanceService.aplicarAWhere(where, alcance);
 
             // 1. Total y conteos básicos (Estado, Tipo)
             // Ejecutamos en paralelo para mayor velocidad
