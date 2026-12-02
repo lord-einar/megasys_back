@@ -6,7 +6,8 @@ const VISITAS_TIMEZONE = process.env.VISITAS_SCHEDULER_TZ || 'America/Argentina/
 
 const parseDateOnlyToNoonUtc = (value) => {
   if (!value) return null;
-  const [year, month, day] = String(value).slice(0, 10).split('-').map(Number);
+  const texto = value instanceof Date ? value.toISOString() : String(value);
+  const [year, month, day] = texto.slice(0, 10).split('-').map(Number);
   if (!year || !month || !day) return null;
   return new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
 };
@@ -105,7 +106,7 @@ class VisitaEmailService {
    * Generar HTML para minuta post-visita
    */
   _generarHTMLMinuta(visita, informe) {
-    const fecha = new Date(visita.fecha).toLocaleDateString('es-AR');
+    const fecha = formatDateOnly(visita.fecha);
 
     // Checklist items
     const checklistHTML = informe.checklist_items.map(item => `
@@ -307,8 +308,8 @@ class VisitaEmailService {
     try {
       const html = this._generarHTMLMinuta(visita, informe);
       const asunto = informe.esEdicion
-        ? `[EDITADA] Minuta de Visita - ${visita.sedePrincipal.nombre_sede} - ${new Date(visita.fecha).toLocaleDateString('es-AR')}`
-        : `Minuta de Visita - ${visita.sedePrincipal.nombre_sede} - ${new Date(visita.fecha).toLocaleDateString('es-AR')}`;
+        ? `[EDITADA] Minuta de Visita - ${visita.sedePrincipal.nombre_sede} - ${formatDateOnly(visita.fecha)}`
+        : `Minuta de Visita - ${visita.sedePrincipal.nombre_sede} - ${formatDateOnly(visita.fecha)}`;
 
       const destinatarios = [
         process.env.EMAIL_INFRAESTRUCTURA || 'infraestructura@megatlon.com.ar',
@@ -340,7 +341,7 @@ class VisitaEmailService {
    */
   async enviarNotificacionComentarios(visita, datos, destinatarios) {
     try {
-      const fecha = new Date(visita.fecha).toLocaleDateString('es-AR');
+      const fecha = formatDateOnly(visita.fecha);
 
       const html = `
         <!DOCTYPE html>
@@ -411,7 +412,7 @@ class VisitaEmailService {
    */
   async enviarNotificacionCancelacion(visita, motivo, emailsDestino) {
     try {
-      const fecha = new Date(visita.fecha).toLocaleDateString('es-AR', {
+      const fecha = formatDateOnly(visita.fecha, {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
@@ -478,7 +479,7 @@ class VisitaEmailService {
         </html>
       `;
 
-      const asunto = `Visita Cancelada - ${visita.sedePrincipal?.nombre_sede || 'Sede'} - ${new Date(visita.fecha).toLocaleDateString('es-AR')}`;
+      const asunto = `Visita Cancelada - ${visita.sedePrincipal?.nombre_sede || 'Sede'} - ${formatDateOnly(visita.fecha)}`;
 
       const promesas = emailsDestino.map(email =>
         emailService.enviarEmailHTML(email, asunto, html)
@@ -499,13 +500,13 @@ class VisitaEmailService {
    */
   async enviarNotificacionReprogramacion(visita, fechaAnterior, nuevaFecha, emailsDestino) {
     try {
-      const fechaAnteriorStr = new Date(fechaAnterior).toLocaleDateString('es-AR', {
+      const fechaAnteriorStr = formatDateOnly(fechaAnterior, {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
         day: 'numeric'
       });
-      const nuevaFechaStr = new Date(nuevaFecha).toLocaleDateString('es-AR', {
+      const nuevaFechaStr = formatDateOnly(nuevaFecha, {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
@@ -569,7 +570,7 @@ class VisitaEmailService {
         </html>
       `;
 
-      const asunto = `Visita Reprogramada - ${visita.sedePrincipal?.nombre_sede || 'Sede'} - Nueva fecha: ${new Date(nuevaFecha).toLocaleDateString('es-AR')}`;
+      const asunto = `Visita Reprogramada - ${visita.sedePrincipal?.nombre_sede || 'Sede'} - Nueva fecha: ${formatDateOnly(nuevaFecha)}`;
 
       const promesas = emailsDestino.map(email =>
         emailService.enviarEmailHTML(email, asunto, html)
