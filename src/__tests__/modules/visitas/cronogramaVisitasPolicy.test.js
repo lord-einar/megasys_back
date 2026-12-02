@@ -27,6 +27,14 @@ describe('diasDeCampo()', () => {
         const dias = diasDeCampo({ desde: '2026-12-01', hasta: '2026-12-15', diasSemana: [2, 3], noLaborables: ['2026-12-08'] });
         expect(dias).toEqual(['2026-12-01', '2026-12-02', '2026-12-09', '2026-12-15']);
     });
+
+    it('suma los días extra aunque no sean de su día de la semana, salvo feriados', () => {
+        const dias = diasDeCampo({
+            desde: '2026-12-01', hasta: '2026-12-10', diasSemana: [2],
+            extras: ['2026-12-02', '2026-12-08', '2026-12-10'], noLaborables: ['2026-12-08']
+        });
+        expect(dias).toEqual(['2026-12-01', '2026-12-02', '2026-12-10']);
+    });
 });
 
 describe('fechasDeAusencias()', () => {

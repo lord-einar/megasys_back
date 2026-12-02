@@ -6,7 +6,7 @@ import { Visita, AusenciaTecnico } from '../../../models/index.js';
 import TransactionWrapper from '../../../shared/utils/transactionWrapper.js';
 import logger from '../../../shared/utils/logger.js';
 import sedeAsignacionService from '../../sedes/services/sedeAsignacionService.js';
-import { generarCronograma, fechasDeAusencias } from './cronogramaVisitasPolicy.js';
+import { generarCronograma, fechasDeAusencias, diasDeCampo } from './cronogramaVisitasPolicy.js';
 import grupoVisitaService from './grupoVisitaService.js';
 import {
     DIAS_DE_CAMPO_POR_EMAIL,
@@ -15,7 +15,8 @@ import {
     UMBRAL_SEDE_ALEJADA_KM,
     MAX_SEDES_POR_DIA,
     MOTIVO_CRONOGRAMA,
-    COORDENADAS_SEDES
+    COORDENADAS_SEDES,
+    DIAS_DE_CAMPO_EXTRA_POR_EMAIL
 } from '../config/cronogramaConfig.js';
 
 const ESTADOS_VIGENTES = ['programada', 'recordatorio_enviado', 'realizada'];
@@ -26,7 +27,8 @@ class CronogramaVisitasService {
         const responsables = await sedeAsignacionService.listarResponsables();
         return responsables.map(t => ({
             ...t,
-            diasSemana: DIAS_DE_CAMPO_POR_EMAIL[t.email?.toLowerCase()] || DIAS_DE_CAMPO_POR_DEFECTO
+            diasSemana: DIAS_DE_CAMPO_POR_EMAIL[t.email?.toLowerCase()] || DIAS_DE_CAMPO_POR_DEFECTO,
+            diasExtra: (DIAS_DE_CAMPO_EXTRA_POR_EMAIL[t.email?.toLowerCase()] || []).flatMap(periodo => diasDeCampo(periodo))
         }));
     }
 
@@ -58,6 +60,7 @@ class CronogramaVisitasService {
             id: t.id,
             nombre: `${t.nombre} ${t.apellido}`,
             diasSemana: t.diasSemana,
+            diasExtra: t.diasExtra,
             ausencias: fechasDeAusencias(ausencias.filter(a => a.personal_id === t.id)),
             grupos,
             sedes: t.sedes.map(s => {
