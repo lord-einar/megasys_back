@@ -14,15 +14,16 @@ const aTexto = (fecha) => fecha.toISOString().slice(0, 10);
 
 /**
  * Fechas de un rango (inclusive) que caen en los días de la semana dados
- * (0 = domingo … 6 = sábado) y no están en noLaborables.
+ * (0 = domingo … 6 = sábado) o en `extras`, y no están en noLaborables.
  */
-export function diasDeCampo({ desde, hasta, diasSemana, noLaborables = [] }) {
+export function diasDeCampo({ desde, hasta, diasSemana, extras = [], noLaborables = [] }) {
     const excluir = new Set(noLaborables);
+    const adicionales = new Set(extras);
     const dias = [];
     const fin = aFecha(hasta);
     for (let d = aFecha(desde); d <= fin; d.setUTCDate(d.getUTCDate() + 1)) {
         const texto = aTexto(d);
-        if (diasSemana.includes(d.getUTCDay()) && !excluir.has(texto)) dias.push(texto);
+        if ((diasSemana.includes(d.getUTCDay()) || adicionales.has(texto)) && !excluir.has(texto)) dias.push(texto);
     }
     return dias;
 }
@@ -215,7 +216,7 @@ const pad = (n) => String(n).padStart(2, '0');
 /**
  * Genera el cronograma de un técnico.
  * @param {Object} p
- * @param {Object} p.tecnico - { id, nombre, diasSemana, sedes: [{ id, nombre, lat, lng }], ausencias: ['YYYY-MM-DD'], grupos: [[sedeId]] }
+ * @param {Object} p.tecnico - { id, nombre, diasSemana, diasExtra: ['YYYY-MM-DD'], sedes: [{ id, nombre, lat, lng }], ausencias: ['YYYY-MM-DD'], grupos: [[sedeId]] }
  * @param {string} p.desde, p.hasta
  * @param {string[]} p.feriados
  * @param {Array<{sede_id, fecha}>} p.existentes - visitas ya programadas (no canceladas)
@@ -246,7 +247,7 @@ export function cronogramaDeTecnico({ tecnico, desde, hasta, feriados = [], exis
         // El tope de VISITAS_POR_MES evita una tercera visita si se regenera otro día.
         const inicioMes = `${anio}-${pad(mes)}-01`;
         const finMes = finDeMes(anio, mes);
-        const base = diasDeCampo({ desde: desde > inicioMes ? desde : inicioMes, hasta: finMes, diasSemana: tecnico.diasSemana, noLaborables: feriados });
+        const base = diasDeCampo({ desde: desde > inicioMes ? desde : inicioMes, hasta: finMes, diasSemana: tecnico.diasSemana, extras: tecnico.diasExtra, noLaborables: feriados });
         const enElMes = visitasPorSede(existentes, inicioMes, finMes);
         if (base.length === 0) {
             avisos.push(`${tecnico.nombre}: sin días de campo en ${pad(mes)}/${anio}`);

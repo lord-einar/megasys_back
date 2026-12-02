@@ -10,6 +10,12 @@ export const DIAS_DE_CAMPO_POR_EMAIL = {
 };
 export const DIAS_DE_CAMPO_POR_DEFECTO = [1, 2, 3, 4, 5];
 
+// Excepciones por período: días de la semana que ese técnico también sale a sedes.
+export const DIAS_DE_CAMPO_EXTRA_POR_EMAIL = {
+    // Diciembre 2026 arranca el 9: con el miércoles no le alcanzan los días para 2 vueltas
+    'jlago@megatlon.com.ar': [{ desde: '2026-12-01', hasta: '2026-12-31', diasSemana: [3] }]
+};
+
 // Días sin visitas para todos: feriados nacionales y no laborables acordados.
 export const FERIADOS = [
     '2026-12-08', '2026-12-24', '2026-12-25', '2026-12-31',
