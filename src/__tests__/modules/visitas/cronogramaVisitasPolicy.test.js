@@ -167,6 +167,24 @@ describe('cronogramaDeTecnico()', () => {
         expect(avisos).toEqual([]);
     });
 
+    it('si el rango arranca a mitad de mes, reparte las dos mitades sobre los días que quedan', () => {
+        // Desde el 9/12 (después del feriado del 8): martes y miércoles hasta fin de mes
+        const { visitas, avisos } = cronogramaDeTecnico({
+            tecnico, desde: '2026-12-09', hasta: '2026-12-31', feriados: ['2026-12-08', '2026-12-24', '2026-12-31']
+        });
+        expect(avisos).toEqual([]);
+        expect(visitas.every(v => v.fecha >= '2026-12-09')).toBe(true);
+        expect(contar(visitas)).toEqual({ A: 2, B: 2, C: 2, D: 2, L: 2 });
+        const porDia = contar(visitas.map(v => ({ sede_id: v.fecha })));
+        expect(Math.max(...Object.values(porDia))).toBeLessThanOrEqual(3);
+    });
+
+    it('regenerar con otro inicio no agrega una tercera visita en el mes', () => {
+        const { visitas } = cronogramaDeTecnico({ tecnico, desde: '2026-12-09', hasta: '2026-12-31' });
+        const otra = cronogramaDeTecnico({ tecnico, desde: '2026-12-20', hasta: '2026-12-31', existentes: visitas }).visitas;
+        expect(otra).toEqual([]);
+    });
+
     it('no repite una sede que ya tiene visita en esa mitad del mes', () => {
         const { visitas } = cronogramaDeTecnico({
             tecnico, desde: '2026-12-01', hasta: '2026-12-31',

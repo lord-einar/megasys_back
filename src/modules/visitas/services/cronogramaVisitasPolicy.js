@@ -194,6 +194,21 @@ function mesesDelRango(desde, hasta) {
     return meses;
 }
 
+const sumarVisita = (cuenta, sedeId) => cuenta.set(sedeId, (cuenta.get(sedeId) || 0) + 1);
+const cuposLibres = (cuenta, sedeId) => (cuenta.get(sedeId) || 0) < VISITAS_POR_MES;
+
+/** Cantidad de visitas por sede entre dos fechas. */
+function visitasPorSede(visitas, desde, hasta) {
+    const cuenta = new Map();
+    for (const v of visitas) {
+        if (v.fecha >= desde && v.fecha <= hasta) sumarVisita(cuenta, v.sede_id);
+    }
+    return cuenta;
+}
+
+/** Una visita por mitad de mes. */
+export const VISITAS_POR_MES = 2;
+
 const finDeMes = (anio, mes) => aTexto(new Date(Date.UTC(anio, mes, 0)));
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -226,12 +241,13 @@ export function cronogramaDeTecnico({ tecnico, desde, hasta, feriados = [], exis
     const ausente = new Set(tecnico.ausencias || []);
 
     for (const { anio, mes } of mesesDelRango(desde, hasta)) {
-        // Las mitades se cortan sobre el mes completo (solo sin feriados), así el
-        // corte no se mueve por ausencias ni por generar a mitad de mes: si se
-        // movería, una sede podría recibir una tercera visita.
+        // Las mitades se cortan sobre los días de campo del mes (sin feriados) desde
+        // `desde` si el rango arranca a mitad de mes; las ausencias no mueven el corte.
+        // El tope de VISITAS_POR_MES evita una tercera visita si se regenera otro día.
         const inicioMes = `${anio}-${pad(mes)}-01`;
         const finMes = finDeMes(anio, mes);
-        const base = diasDeCampo({ desde: inicioMes, hasta: finMes, diasSemana: tecnico.diasSemana, noLaborables: feriados });
+        const base = diasDeCampo({ desde: desde > inicioMes ? desde : inicioMes, hasta: finMes, diasSemana: tecnico.diasSemana, noLaborables: feriados });
+        const enElMes = visitasPorSede(existentes, inicioMes, finMes);
         if (base.length === 0) {
             avisos.push(`${tecnico.nombre}: sin días de campo en ${pad(mes)}/${anio}`);
             continue;
@@ -249,7 +265,7 @@ export function cronogramaDeTecnico({ tecnico, desde, hasta, feriados = [], exis
             const visitadas = new Set(existentes
                 .filter(v => v.fecha >= tanda.desde && v.fecha <= tanda.hasta)
                 .map(v => v.sede_id));
-            const pendiente = (s) => !visitadas.has(s.id);
+            const pendiente = (s) => !visitadas.has(s.id) && cuposLibres(enElMes, s.id);
             const enRango = tanda.dias.filter(d => d >= desde && d <= hasta);
             if (enRango.length === 0) continue;
             const dias = enRango.filter(d => !ausente.has(d));
@@ -271,6 +287,7 @@ export function cronogramaDeTecnico({ tecnico, desde, hasta, feriados = [], exis
             avisos.push(...plan.avisos.map(a => `${tecnico.nombre}: ${a}`));
             for (const { fecha, sedes } of plan.dias) {
                 for (const sede of sedes) {
+                    sumarVisita(enElMes, sede.id);
                     visitas.push({ fecha, sede_id: sede.id, sede_nombre: sede.nombre, tecnico_id: tecnico.id });
                 }
             }
