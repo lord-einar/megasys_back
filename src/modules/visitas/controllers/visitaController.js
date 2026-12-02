@@ -54,7 +54,8 @@ class VisitaController {
             const visita = await visitaService.actualizar(id, datos, usuarioId, actualizar_serie === 'true');
             return success(res, visita);
         } catch (err) {
-            return error(res, err.message || "Error en la operación", 500);
+            const status = err.status || (err.message === 'Visita no encontrada' ? 404 : 500);
+            return error(res, err.message || "Error en la operación", status);
         }
     }
 

@@ -19,6 +19,7 @@ import { randomUUID as uuidv4 } from 'node:crypto';
 import TransactionWrapper from '../../../shared/utils/transactionWrapper.js';
 import { detectarCambiosInforme, generarResumenCambios } from '../utils/informeChangesDetector.js';
 import visitaAlcanceService from './visitaAlcanceService.js';
+import { prepararEdicion, camposEditables } from './visitaEdicionPolicy.js';
 
 class VisitaService {
     /**
@@ -331,24 +332,21 @@ class VisitaService {
             operation: async (transaction) => {
                 const visita = await Visita.findByPk(id, { transaction });
                 if (!visita) throw new Error('Visita no encontrada');
+                const { cambios, cambiosSerie } = prepararEdicion(visita, datos);
 
                 // Actualizar la visita actual
-                await visita.update(datos, { transaction });
+                await visita.update(cambios, { transaction });
 
                 // Si se pide actualizar serie y tiene recurrencia
                 if (actualizarSerie && visita.recurrencia_id) {
                     // Actualizar configuración base
-                    await VisitaRecurrencia.update(datos, {
+                    await VisitaRecurrencia.update(cambiosSerie, {
                         where: { id: visita.recurrencia_id },
                         transaction
                     });
 
-                    // Actualizar visitas futuras pendientes
-                    // IMPORTANTE: No propagar la fecha a las visitas futuras, ya que todas quedarían en el mismo día.
-                    // Solo propagar cambios de técnico, sede, motivo, etc.
-                    const { fecha, ...datosSerie } = datos;
-
-                    await Visita.update(datosSerie, {
+                    // Actualizar visitas futuras pendientes (sin fecha ni tickets: ver visitaEdicionPolicy)
+                    await Visita.update(cambiosSerie, {
                         where: {
                             recurrencia_id: visita.recurrencia_id,
                             fecha: { [Op.gt]: visita.fecha },
@@ -368,7 +366,7 @@ class VisitaService {
             recursoId: id,
             descripcion: `Actualizó visita ${id}${actualizarSerie && visitaPrevia.recurrencia_id ? ' y serie recurrente' : ''}`,
             valoresAnteriores,
-            valoresNuevos: datos,
+            valoresNuevos: camposEditables(datos),
             ipAddress,
             userAgent
         });
