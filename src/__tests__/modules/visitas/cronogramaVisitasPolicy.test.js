@@ -75,6 +75,20 @@ describe('tamaniosParejos()', () => {
 });
 
 describe('planificarTanda()', () => {
+    it('con más grupos que días junta los más cercanos, no los que quedan seguidos', () => {
+        const sur = [sede('S1', -34.79, -58.39), sede('S2', -34.76, -58.40)];
+        const oeste = [sede('O1', -34.61, -58.42), sede('O2', -34.60, -58.42), sede('O3', -34.60, -58.41)];
+        const microA = [sede('M1', -34.604, -58.372), sede('M2', -34.616, -58.366)];
+        const microB = [sede('M3', -34.599, -58.375), sede('M4', -34.602, -58.379)];
+        const { dias, avisos } = planificarTanda({
+            dias: ['2027-02-01', '2027-02-02', '2027-02-04'], ruta: [], alejadas: [],
+            fijos: [oeste, sur, microA, microB], maxPorDia: 3
+        });
+        expect(dias.map(d => d.sedes.map(s => s.id).sort().join('+')).sort())
+            .toEqual(['M1+M2+M3+M4', 'O1+O2+O3', 'S1+S2']);
+        expect(avisos).toHaveLength(1);
+    });
+
     it('la sede alejada va sola y el resto se agrupa en los días que quedan', () => {
         const { dias, avisos } = planificarTanda({
             dias: ['2026-12-01', '2026-12-02', '2026-12-03'],
@@ -173,7 +187,10 @@ describe('cronogramaDeTecnico()', () => {
             desde: '2026-12-01', hasta: '2026-12-31'
         });
         expect(contar(visitas)).toEqual({ A: 2, B: 2, C: 2, D: 2, L: 2 });
-        expect(avisos).toEqual([]);
+        // La lejana no se suma a otras: comparten día las cercanas, y avisa que se pasa
+        const diasDeL = visitas.filter(v => v.sede_id === 'L').map(v => v.fecha);
+        expect(visitas.filter(v => diasDeL.includes(v.fecha)).map(v => v.sede_id)).toEqual(['L', 'L']);
+        expect(avisos[0]).toContain('más de 3 sedes');
     });
 
     it('si el rango arranca a mitad de mes, reparte las dos mitades sobre los días que quedan', () => {

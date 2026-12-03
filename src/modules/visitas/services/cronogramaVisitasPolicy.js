@@ -6,6 +6,7 @@
 //   - Los grupos fijos van juntos ese día, sin sumar otras sedes.
 //   - Las sedes alejadas (sin otra sede a menos de umbralKm) se visitan solas ese día.
 //   - El resto se agrupa por cercanía, a lo sumo maxPorDia sedes por día, repartidas parejo.
+//   - Si hay más salidas que días, comparten día las más cercanas entre sí (y avisa).
 //   - Una sede que ya tiene visita en esa mitad del mes no se vuelve a programar.
 // Funciones puras: fechas como 'YYYY-MM-DD', sin Sequelize ni Express.
 
@@ -136,6 +137,34 @@ function posicionesParejas(cantidad, total) {
     return Array.from({ length: cantidad }, (_, i) => Math.round((i * (total - 1)) / (cantidad - 1)));
 }
 
+const centroDe = (sedes) => {
+    const con = sedes.filter(tieneCoordenadas);
+    if (con.length === 0) return null;
+    return { lat: con.reduce((t, s) => t + s.lat, 0) / con.length, lng: con.reduce((t, s) => t + s.lng, 0) / con.length };
+};
+// Cada sede de más sobre maxPorDia pesa como estos km de distancia al elegir qué juntar
+const KM_POR_SEDE_DE_MAS = 5;
+const KM_SIN_UBICACION = 1000;
+
+/**
+ * Junta en una las dos unidades (sedes de un mismo día) más convenientes:
+ * las más cercanas entre sí, penalizando pasarse de maxPorDia. Modifica `unidades`.
+ */
+function juntarMasCercanas(unidades, maxPorDia) {
+    const centros = unidades.map(centroDe);
+    let mejor = null;
+    for (let i = 0; i < unidades.length; i++) {
+        for (let j = i + 1; j < unidades.length; j++) {
+            const km = centros[i] && centros[j] ? distanciaKm(centros[i], centros[j]) : KM_SIN_UBICACION;
+            const deMas = Math.max(0, unidades[i].length + unidades[j].length - maxPorDia);
+            const costo = km + deMas * KM_POR_SEDE_DE_MAS;
+            if (!mejor || costo < mejor.costo) mejor = { i, j, costo };
+        }
+    }
+    unidades[mejor.i] = [...unidades[mejor.i], ...unidades[mejor.j]];
+    unidades.splice(mejor.j, 1);
+}
+
 /**
  * Arma los días de una tanda (media mes). Cada grupo fijo y cada sede alejada
  * ocupa un día propio; el resto se agrupa por cercanía en los días que quedan.
@@ -168,11 +197,11 @@ export function planificarTanda({ dias, ruta, alejadas, fijos = [], maxPorDia })
     posicionesParejas(bloques.length, unidades.length + bloques.length)
         .forEach((pos, i) => unidades.splice(pos, 0, bloques[i]));
 
-    // Con más unidades que días, varias comparten día (no se pierde ninguna sede).
+    // Con más unidades que días, se juntan las más cercanas (no se pierde ninguna sede).
+    while (unidades.length > dias.length && unidades.length > 1) juntarMasCercanas(unidades, maxPorDia);
+
     const porFecha = new Map();
-    const indices = unidades.length <= dias.length
-        ? posicionesParejas(unidades.length, dias.length)
-        : unidades.map((_, i) => Math.floor((i * dias.length) / unidades.length));
+    const indices = posicionesParejas(unidades.length, dias.length);
     unidades.forEach((sedes, i) => {
         const fecha = dias[indices[i]];
         porFecha.set(fecha, [...(porFecha.get(fecha) || []), ...sedes]);
