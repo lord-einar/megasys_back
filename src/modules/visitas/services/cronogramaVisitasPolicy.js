@@ -310,3 +310,21 @@ export function generarCronograma({ tecnicos, desde, hasta, feriados = [], exist
     visitas.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.sede_nombre.localeCompare(b.sede_nombre));
     return { visitas, avisos };
 }
+
+/**
+ * Visitas del cronograma que se pueden borrar para volver a generarlo.
+ * Solo las que creó el cronograma y siguen intactas (mismo motivo, 'programada'),
+ * desde mañana: las de hoy, las que ya avisaron a la sede (recordatorio_enviado),
+ * las realizadas, las canceladas y las cargadas o editadas a mano se quedan.
+ * @param {Array<{fecha, tipo, estado, motivo, es_recurrente}>} visitas
+ * @param {{ desde, hasta, hoy, motivo }} p - fechas 'YYYY-MM-DD'
+ */
+export function visitasALimpiar(visitas, { desde, hasta, hoy, motivo }) {
+    return visitas.filter(v => v.motivo === motivo
+        && v.tipo === 'programada'
+        && v.estado === 'programada'
+        && !v.es_recurrente
+        && v.fecha > hoy
+        && v.fecha >= desde
+        && v.fecha <= hasta);
+}

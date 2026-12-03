@@ -34,6 +34,21 @@ class CronogramaController {
         }
     }
 
+    async limpiar(req, res) {
+        try {
+            const { desde, hasta } = req.query;
+            const resultado = await cronogramaVisitasService.limpiar(desde, hasta, req.user.id, {
+                usuarioEmail: req.user.email,
+                ipAddress: req.ip,
+                userAgent: req.get('user-agent')
+            });
+            return success(res, resultado, 'Cronograma limpiado');
+        } catch (err) {
+            logger.error('Error limpiando el cronograma de visitas:', err);
+            return error(res, err.message || 'Error al limpiar el cronograma', status(err));
+        }
+    }
+
     async listarAusencias(req, res) {
         try {
             return success(res, await ausenciaTecnicoService.listar({ desde: req.query.desde }));

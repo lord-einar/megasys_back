@@ -8,7 +8,8 @@ import {
     tamaniosParejos,
     planificarTanda,
     cronogramaDeTecnico,
-    generarCronograma
+    generarCronograma,
+    visitasALimpiar
 } from '../../../modules/visitas/services/cronogramaVisitasPolicy.js';
 
 const sede = (id, lat, lng) => ({ id, nombre: id, lat, lng });
@@ -218,5 +219,33 @@ describe('generarCronograma()', () => {
         const fechas = visitas.map(v => v.fecha);
         expect(fechas).toEqual([...fechas].sort());
         expect(new Set(visitas.map(v => v.tecnico_id))).toEqual(new Set(['t1', 't2']));
+    });
+});
+
+describe('visitasALimpiar()', () => {
+    const MOTIVO = 'Visita programada (cronograma)';
+    const visita = (fecha, extra = {}) => ({ fecha, tipo: 'programada', estado: 'programada', motivo: MOTIVO, es_recurrente: false, ...extra });
+    const rango = { desde: '2026-12-01', hasta: '2027-02-28', hoy: '2026-12-03', motivo: MOTIVO };
+
+    it('toma solo las del cronograma sin tocar, desde mañana y dentro del rango', () => {
+        const limpiables = visitasALimpiar([
+            visita('2026-12-04'),
+            visita('2027-02-28'),
+            visita('2026-12-03'),                                   // hoy
+            visita('2026-12-02'),                                   // pasada
+            visita('2027-03-01'),                                   // fuera del rango
+            visita('2026-12-10', { estado: 'recordatorio_enviado' }),
+            visita('2026-12-10', { estado: 'realizada' }),
+            visita('2026-12-10', { estado: 'cancelada' }),
+            visita('2026-12-10', { motivo: 'Revisar wifi' }),       // editada o cargada a mano
+            visita('2026-12-10', { tipo: 'urgente' }),
+            visita('2026-12-10', { es_recurrente: true })
+        ], rango);
+        expect(limpiables.map(v => v.fecha)).toEqual(['2026-12-04', '2027-02-28']);
+    });
+
+    it('respeta un desde posterior a hoy', () => {
+        const limpiables = visitasALimpiar([visita('2026-12-10'), visita('2027-01-04')], { ...rango, desde: '2027-01-01' });
+        expect(limpiables.map(v => v.fecha)).toEqual(['2027-01-04']);
     });
 });

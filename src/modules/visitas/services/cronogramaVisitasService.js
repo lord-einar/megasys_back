@@ -2,11 +2,12 @@
 // Cronograma de visitas programadas: propuesta (sin grabar) y generación.
 // El reparto es de cronogramaVisitasPolicy; acá solo se juntan los datos y se graba.
 import { Op } from 'sequelize';
-import { Visita, AusenciaTecnico } from '../../../models/index.js';
+import { Visita, AusenciaTecnico, VisitaSolicitudPrevia } from '../../../models/index.js';
 import TransactionWrapper from '../../../shared/utils/transactionWrapper.js';
 import logger from '../../../shared/utils/logger.js';
 import sedeAsignacionService from '../../sedes/services/sedeAsignacionService.js';
-import { generarCronograma, fechasDeAusencias, diasDeCampo } from './cronogramaVisitasPolicy.js';
+import { generarCronograma, fechasDeAusencias, diasDeCampo, visitasALimpiar } from './cronogramaVisitasPolicy.js';
+import { fechaArgentina } from '../../../shared/utils/fechas.js';
 import grupoVisitaService from './grupoVisitaService.js';
 import {
     DIAS_DE_CAMPO_POR_EMAIL,
@@ -82,6 +83,7 @@ class CronogramaVisitasService {
         return {
             desde,
             hasta,
+            limpiables: (await this.limpiables(desde, hasta)).length,
             feriados: FERIADOS.filter(f => f >= desde && f <= hasta),
             tecnicos: tecnicos.map(t => ({
                 id: t.id, nombre: t.nombre, apellido: t.apellido, diasSemana: t.diasSemana,
@@ -127,6 +129,50 @@ class CronogramaVisitasService {
 
         logger.info(`Cronograma de visitas ${desde} → ${hasta}: ${visitas.length} visitas creadas por ${usuarioId}`);
         return { creadas: result.data, avisos };
+    }
+
+    /** Visitas del cronograma del rango que se pueden borrar (ver visitasALimpiar). */
+    async limpiables(desde, hasta) {
+        const visitas = await Visita.findAll({
+            where: { fecha: { [Op.between]: [desde, hasta] }, motivo: MOTIVO_CRONOGRAMA, estado: 'programada' },
+            attributes: ['id', 'fecha', 'tipo', 'estado', 'motivo', 'es_recurrente'],
+            raw: true
+        });
+        const candidatas = visitasALimpiar(visitas, { desde, hasta, hoy: fechaArgentina(), motivo: MOTIVO_CRONOGRAMA });
+        // Si la sede ya cargó pedidos para la visita, se queda (borrarla los borraría en cascada)
+        const conPedidos = new Set((await VisitaSolicitudPrevia.findAll({
+            where: { visita_id: { [Op.in]: candidatas.map(v => v.id) } },
+            attributes: ['visita_id'],
+            raw: true
+        })).map(p => p.visita_id));
+        return candidatas.filter(v => !conPedidos.has(v.id));
+    }
+
+    /**
+     * Borra las visitas generadas por el cronograma en el rango que todavía no
+     * avisaron a la sede, para poder volver a generarlo. No manda mails.
+     */
+    async limpiar(desde, hasta, usuarioId, options = {}) {
+        const { usuarioEmail = null, ipAddress = null, userAgent = null } = options;
+        const ids = (await this.limpiables(desde, hasta)).map(v => v.id);
+
+        const result = await TransactionWrapper.execute({
+            operation: async (transaction) => {
+                if (ids.length === 0) return 0;
+                return Visita.destroy({ where: { id: { [Op.in]: ids }, estado: 'programada' }, transaction });
+            },
+            usuarioEmail: usuarioEmail || 'sistema@megatlon.com.ar',
+            usuarioId,
+            modulo: 'visitas',
+            accion: 'limpiar_cronograma',
+            recurso: 'Visita',
+            descripcion: `Borró las visitas del cronograma del ${desde} al ${hasta}: ${ids.length} visitas`,
+            ipAddress,
+            userAgent
+        });
+
+        logger.info(`Cronograma de visitas ${desde} → ${hasta}: ${result.data} visitas borradas por ${usuarioId}`);
+        return { borradas: result.data };
     }
 }
 

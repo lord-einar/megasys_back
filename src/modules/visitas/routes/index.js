@@ -104,6 +104,7 @@ const validarAusencia = [
 ];
 router.get('/cronograma/propuesta', requireRole('super_admin'), validarRango(query), cronogramaController.proponer);
 router.post('/cronograma', requireRole('super_admin'), validarRango(body), cronogramaController.generar);
+router.delete('/cronograma', requireRole('super_admin'), validarRango(query), cronogramaController.limpiar);
 router.get('/ausencias', requireRole('super_admin'), cronogramaController.listarAusencias);
 router.post('/ausencias', requireRole('super_admin'), validarAusencia, cronogramaController.crearAusencia);
 router.delete('/ausencias/:id', requireRole('super_admin'), param('id').isUUID(), validate, cronogramaController.eliminarAusencia);
