@@ -17,10 +17,24 @@ export const DIAS_DE_CAMPO_EXTRA_POR_EMAIL = {
 };
 
 // Días sin visitas para todos: feriados nacionales y no laborables acordados.
+// 2027 según Ley 27.399 (trasladables movidos por su art. 6), consultado el 03/12/2026.
+// Pendiente de decreto: los días no laborables con fines turísticos de 2027 y el
+// traslado del 20/11 (cae sábado; podría pasar al viernes 19 o al lunes 22).
 export const FERIADOS = [
     '2026-12-08', '2026-12-24', '2026-12-25', '2026-12-31',
     '2027-01-01',
-    '2027-02-08', '2027-02-09'
+    '2027-02-08', '2027-02-09',                // Carnaval
+    '2027-03-24',                              // Memoria
+    '2027-03-25',                              // Jueves Santo (no laborable)
+    '2027-03-26',                              // Viernes Santo
+    '2027-04-02',                              // Malvinas
+    '2027-05-25',                              // Revolución de Mayo (1/5 cae sábado)
+    '2027-06-21',                              // Güemes (del jueves 17)
+    '2027-07-09',                              // Independencia
+    '2027-08-16',                              // San Martín (del martes 17)
+    '2027-10-11',                              // Diversidad Cultural (del martes 12)
+    '2027-11-20',                              // Soberanía (sábado; traslado a confirmar)
+    '2027-12-08', '2027-12-24', '2027-12-25', '2027-12-31'
 ];
 
 // Una sede sin otra a menos de esta distancia se visita sola ese día.
