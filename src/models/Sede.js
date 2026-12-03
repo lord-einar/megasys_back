@@ -77,7 +77,7 @@ const Sede = sequelize.define('Sede', {
     allowNull: true,
     validate: {
       is: {
-        args: /^[\+]?[0-9\s\-\(\)]+$/,
+        args: /^[+]?[0-9\s\-()]+$/,
         msg: 'El formato del teléfono no es válido'
       }
     }

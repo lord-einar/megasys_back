@@ -47,6 +47,9 @@ import SolicitudAsignacion from './SolicitudAsignacion.js';
 import SolicitudAsignacionHistorial from './SolicitudAsignacionHistorial.js';
 import SolicitudAsignacionAdjunto from './SolicitudAsignacionAdjunto.js';
 import NovedadMovimientoPersonal from './NovedadMovimientoPersonal.js';
+import Puesto from './Puesto.js';
+import PedidoEquipo from './PedidoEquipo.js';
+import PedidoEquipoAdjunto from './PedidoEquipoAdjunto.js';
 
 // =====================================================
 // DEFINICIÓN DE RELACIONES
@@ -789,6 +792,27 @@ NovedadMovimientoPersonal.belongsTo(Personal, {
 });
 
 // =====================================================
+// PUESTOS (organigrama de RRHH)
+// =====================================================
+Puesto.belongsTo(Puesto, { foreignKey: 'puesto_superior_id', as: 'superior' });
+Puesto.hasMany(Puesto, { foreignKey: 'puesto_superior_id', as: 'subordinados' });
+Puesto.belongsTo(Sede, { foreignKey: 'sede_id', as: 'sede' });
+Puesto.hasMany(Personal, { foreignKey: 'puesto_id', as: 'ocupantes' });
+Personal.belongsTo(Puesto, { foreignKey: 'puesto_id', as: 'puesto' });
+
+// =====================================================
+// PEDIDOS DE EQUIPO (autogestión)
+// =====================================================
+PedidoEquipo.belongsTo(Personal, { foreignKey: 'solicitante_personal_id', as: 'solicitante' });
+PedidoEquipo.belongsTo(Personal, { foreignKey: 'aprobador_personal_id', as: 'aprobador' });
+PedidoEquipo.belongsTo(Puesto, { foreignKey: 'aprobador_puesto_id', as: 'aprobadorPuesto' });
+PedidoEquipo.belongsTo(Inventario, { foreignKey: 'inventario_anterior_id', as: 'inventarioAnterior' });
+PedidoEquipo.belongsTo(SolicitudAsignacion, { foreignKey: 'solicitud_asignacion_id', as: 'solicitud' });
+PedidoEquipo.hasMany(PedidoEquipoAdjunto, { foreignKey: 'pedido_id', as: 'adjuntos' });
+PedidoEquipoAdjunto.belongsTo(PedidoEquipo, { foreignKey: 'pedido_id', as: 'pedido' });
+SolicitudAsignacion.belongsTo(PedidoEquipo, { foreignKey: 'pedido_equipo_id', as: 'pedidoEquipo' });
+
+// =====================================================
 // RELACIONES SOLICITUDES DE COMPRA DE EQUIPOS
 // =====================================================
 
@@ -986,7 +1010,10 @@ const models = {
   SolicitudAsignacion,
   SolicitudAsignacionHistorial,
   SolicitudAsignacionAdjunto,
-  NovedadMovimientoPersonal
+  NovedadMovimientoPersonal,
+  Puesto,
+  PedidoEquipo,
+  PedidoEquipoAdjunto
 };
 
 // Agregar métodos de asociación globales
@@ -1049,5 +1076,8 @@ export {
   SolicitudAsignacion,
   SolicitudAsignacionHistorial,
   SolicitudAsignacionAdjunto,
-  NovedadMovimientoPersonal
+  NovedadMovimientoPersonal,
+  Puesto,
+  PedidoEquipo,
+  PedidoEquipoAdjunto
 };

@@ -1,6 +1,6 @@
 // src/modules/sedes/controllers/sedeAsignacionController.js
 import sedeAsignacionService from '../services/sedeAsignacionService.js';
-import { success, error, paginated } from '../../../shared/utils/response.js';
+import { success, error } from '../../../shared/utils/response.js';
 import asyncHandler from '../../../shared/utils/asyncHandler.js';
 import logger from '../../../shared/utils/logger.js';
 

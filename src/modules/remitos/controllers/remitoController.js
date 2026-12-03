@@ -2,7 +2,7 @@
 import remitoService from '../services/remitoService.js';
 import logger from '../../../shared/utils/logger.js';
 import { success, error, paginated } from '../../../shared/utils/response.js';
-import { sequelize, Personal, Rol, Remito, Inventario, TipoArticulo, RemitoDetalle } from '../../../models/index.js';
+import { Personal, Remito, Inventario, TipoArticulo, RemitoDetalle } from '../../../models/index.js';
 import { GUID_TO_GROUP_MAP } from '../../auth/config/roles.js';
 import roleService from '../../auth/services/roleService.js';
 import emailService from '../../../shared/services/emailService.js';

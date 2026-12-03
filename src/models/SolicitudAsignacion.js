@@ -31,7 +31,8 @@ const ESTADOS = [
 // tampoco fue entregado todavía.
 const ESTADOS_TERMINALES = ['finalizada', 'rechazada', 'cancelada'];
 
-const SOLICITANTE_GRUPOS = ['infraestructura', 'rrhh', 'compras'];
+// 'autogestion': la pidió la propia persona y la aprobó su superior (pedidos_equipo)
+const SOLICITANTE_GRUPOS = ['infraestructura', 'rrhh', 'compras', 'autogestion'];
 
 const MOTIVOS_REPOSICION = ['reposicion_robo', 'reposicion_perdida', 'reposicion_rotura'];
 
@@ -73,6 +74,12 @@ const SolicitudAsignacion = sequelize.define('SolicitudAsignacion', {
   solicitante_grupo: {
     type: DataTypes.ENUM(...SOLICITANTE_GRUPOS),
     allowNull: false
+  },
+  // Pedido de autogestión del que salió la solicitud (si vino de ahí)
+  pedido_equipo_id: {
+    type: DataTypes.UUID,
+    allowNull: true,
+    references: { model: 'pedidos_equipo', key: 'id' }
   },
   estado: {
     type: DataTypes.ENUM(...ESTADOS),

@@ -3,7 +3,7 @@ import express from 'express';
 import categoriaProblemaController from '../controllers/categoriaProblemaController.js';
 import { authenticate } from '../../auth/middleware/authMiddleware.js';
 import { requireRole, requireLegacyAccess } from '../../auth/middleware/roleMiddleware.js';
-import { body, param, query } from 'express-validator';
+import { body, param } from 'express-validator';
 import validate from '../../../shared/middleware/validation.js';
 
 const router = express.Router();
@@ -49,12 +49,6 @@ const validarReordenar = [
                 cat.id && typeof cat.orden === 'number'
             );
         }).withMessage('Cada categoría debe tener id y orden'),
-    validate
-];
-
-const validarListar = [
-    // Aceptar cualquier valor para activo, se convertirá en el controlador
-    query('activo').optional(),
     validate
 ];
 

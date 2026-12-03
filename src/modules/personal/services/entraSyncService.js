@@ -5,9 +5,9 @@ import { msalConfig } from '../../auth/config/msalConfig.js';
 import Personal from '../../../models/Personal.js';
 import Sede from '../../../models/Sede.js';
 import Rol from '../../../models/Rol.js';
-import Empresa from '../../../models/Empresa.js';
 import logger from '../../../shared/utils/logger.js';
 import novedadMovimientoService from '../../novedadesPersonal/services/novedadMovimientoService.js';
+import { limpiarTelefono, nombreSedeDeGrupo, nombreYApellido, resolverRolId, sedeUnica, variantesNombreSede } from './entraSyncPolicy.js';
 
 class EntraSyncService {
     constructor() {
@@ -82,48 +82,23 @@ class EntraSyncService {
             for (const group of targetGroups) {
                 try {
                     // Extraer nombre de la Sede
-                    const parts = group.displayName.split('_');
-                    if (parts.length < 3) continue;
-
-                    const sedeNameRaw = parts.slice(1, -1).join(' ');
-
-                    // Mapeo manual de excepciones
-                    const SEDE_MAPPING_EXCEPTIONS = {
-                        'CID': 'Fiter Cid Campeador',
-                        'Fiter Mansilla': 'Fiter Barrio Norte',
-                        'Fiter_Mansilla': 'Fiter Barrio Norte',
-                        'Mansilla': 'Fiter Barrio Norte',
-                        'Arcos': 'Distrito Arcos',
-                        'BarrioJardin': 'Cordoba Barrio Jardín',
-                        'Fiter Adrogue': 'Fiter Adrogué',
-                        'Imprenta': 'La Imprenta',
-                        'Madero': 'Puerto Madero',
-                        'Martinez': 'Martínez I',
-                        'Martinez 2': 'Martínez II',
-                        'Martinez_2': 'Martínez II',
-                        'Nunez': 'Núñez',
-                        'Racing': 'Racing Club',
-                        'AllBoys': 'Floresta',
-                        'Center2': 'Fiter Center',
-                        'Fiter Caballito2': 'Fiter Caballito 2',
-                        'Fiter PuntaCarretas': 'Fiter Punta Carretas'
-                    };
-
-                    let targetSedeName = SEDE_MAPPING_EXCEPTIONS[sedeNameRaw] || SEDE_MAPPING_EXCEPTIONS[parts.slice(1, -1).join('_')] || sedeNameRaw;
+                    const targetSedeName = nombreSedeDeGrupo(group.displayName);
+                    if (targetSedeName === null) continue; // el nombre del grupo no tiene el formato esperado
+                    const variantes = variantesNombreSede(targetSedeName);
 
                     // Buscar Sede Local
                     let sede = await Sede.findOne({
                         where: {
                             [Op.or]: [
-                                { nombre_sede: { [Op.iLike]: targetSedeName } },
-                                { nombre_sede: { [Op.iLike]: targetSedeName.replace(/([A-Z])/g, ' $1').trim() } }
+                                { nombre_sede: { [Op.iLike]: variantes.exacto } },
+                                { nombre_sede: { [Op.iLike]: variantes.separado } }
                             ]
                         }
                     });
 
                     if (!sede) {
                         sede = await Sede.findOne({
-                            where: { nombre_sede: { [Op.iLike]: targetSedeName.replace(/\s+/g, '') } }
+                            where: { nombre_sede: { [Op.iLike]: variantes.sinEspacios } }
                         });
                     }
 
@@ -178,78 +153,32 @@ class EntraSyncService {
 
                     stats.processed++;
 
-                    // Determinar Sede Final
-                    // Si tiene MÁS DE UNA sede distinta -> NULL (Regional/Admin)
-                    // Si tiene CERO sedes -> NULL
-                    // Si tiene UNA sede -> Esa Sede
-                    let targetSedeId = null;
-                    if (sedes.size === 1) {
-                        targetSedeId = Array.from(sedes)[0];
-                    } else if (sedes.size > 1) {
+                    // Sede principal: una sola sede -> esa; ninguna o varias (regional) -> null
+                    const targetSedeId = sedeUnica(sedes);
+                    if (sedes.size > 1) {
                         logger.info(`🌍 Usuario Multi-Sede detectado: ${email}. Asignando Sede NULL (Regional/Admin).`);
                     }
-
-                    // Limpieza y Normalización
-                    const cleanName = (str) => {
-                        if (!str) return '';
-                        return str.replace(/\ufffd/g, 'ñ')
-                            .replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')
-                            .trim();
-                    };
-
-                    const cleanPhone = (str) => {
-                        if (!str) return null;
-                        let phone = str.split('/')[0].trim();
-                        phone = phone.replace(/[^0-9\+\-\(\)\s]/g, '');
-                        if (/^[\+]?[0-9\s\-\(\)]+$/.test(phone)) return phone;
-                        return null;
-                    };
-
-                    const nombreRaw = azureData.givenName || azureData.displayName.split(' ')[0];
-                    const apellidoRaw = azureData.surname || (azureData.displayName.split(' ').length > 1 ? azureData.displayName.split(' ').slice(1).join(' ') : 'Sin Apellido');
-
-                    // Resolver Rol
-                    const jobTitle = azureData.jobTitle || '';
-                    let targetRoleId = gerenteRol.id;
-
-                    const titleNorm = jobTitle.toLowerCase().trim();
-                    const matchedRole = allRoles.find(r => {
-                        const rName = r.nombre.toLowerCase();
-                        return titleNorm === rName ||
-                            titleNorm.includes(rName) ||
-                            (rName === 'coordinador de pileta' && titleNorm.includes('pileta')) ||
-                            (rName === 'coordinador de servicio' && titleNorm.includes('servicio')) ||
-                            (rName === 'coordinador de venta' && titleNorm.includes('venta')) ||
-                            (rName === 'club manager' && titleNorm.includes('club manager')) ||
-                            (rName === 'regional' && titleNorm.includes('regional'));
-                    });
-
-                    if (matchedRole) targetRoleId = matchedRole.id;
 
                     // Upsert DB
                     let personal = await Personal.findOne({ where: { email } });
 
-                    // Protección de Roles
-                    if (personal) {
-                        const currentRole = allRoles.find(r => r.id === personal.rol_id);
-                        if (currentRole && (currentRole.nombre === 'Sistemas' || currentRole.nombre === 'Infraestructura')) {
-                            targetRoleId = personal.rol_id;
-                        }
-                    }
+                    // Rol por jobTitle (los roles protegidos de la persona se conservan)
+                    const targetRoleId = resolverRolId({
+                        jobTitle: azureData.jobTitle,
+                        roles: allRoles,
+                        rolPorDefectoId: gerenteRol.id,
+                        rolActualId: personal?.rol_id || null
+                    });
 
                     const personalData = {
-                        nombre: cleanName(nombreRaw),
-                        apellido: cleanName(apellidoRaw),
+                        ...nombreYApellido(azureData),
                         email: email,
-                        telefono: cleanPhone(azureData.mobilePhone) || personal?.telefono,
+                        telefono: limpiarTelefono(azureData.mobilePhone) || personal?.telefono,
                         rol_id: targetRoleId,
                         sede_id: targetSedeId, // Ahora es null si hay conflictos
                         activo: true,
                         fecha_ingreso: personal?.fecha_ingreso || new Date(),
                     };
-
-                    if (!personalData.nombre) personalData.nombre = 'Usuario';
-                    if (!personalData.apellido) personalData.apellido = 'EntraID';
 
                     if (personal) {
                         const sedeAnteriorId = personal.sede_id;

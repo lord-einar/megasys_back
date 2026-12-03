@@ -13,6 +13,11 @@ import Personal from '../../../models/Personal.js';
 const AUTHORIZED_GROUP_GUIDS = Object.keys(GUID_TO_GROUP_MAP);
 const AUTHORIZED_GROUP_NAMES = Object.values(GUID_TO_GROUP_MAP);
 
+// Audiencia de los JWT del portal. La autogestión emite tokens con otra
+// audiencia ('autogestion'), que el portal rechaza en verifyJWT.
+export const PORTAL_AUDIENCE = 'sistema-gestion-frontend';
+export const JWT_ISSUER = 'sistema-gestion-backend';
+
 class AuthService {
   /**
    * Validar que el usuario pertenece a uno de los grupos autorizados
@@ -176,8 +181,8 @@ class AuthService {
 
       return jwt.sign(payload, process.env.JWT_SECRET, {
         expiresIn: process.env.JWT_EXPIRES_IN || '24h',
-        issuer: 'sistema-gestion-backend',
-        audience: 'sistema-gestion-frontend'
+        issuer: JWT_ISSUER,
+        audience: PORTAL_AUDIENCE
       });
     } catch (error) {
       logger.error('Error generando JWT:', error);
@@ -208,7 +213,7 @@ class AuthService {
    */
   verifyJWT(token) {
     try {
-      return jwt.verify(token, process.env.JWT_SECRET);
+      return jwt.verify(token, process.env.JWT_SECRET, { audience: PORTAL_AUDIENCE, issuer: JWT_ISSUER });
     } catch (error) {
       logger.error('Error verificando JWT:', error);
       throw error;

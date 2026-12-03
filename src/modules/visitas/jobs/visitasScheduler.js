@@ -1,6 +1,5 @@
 import cron from 'node-cron';
-import { Op } from 'sequelize';
-import { Visita, Sede, Personal, Rol } from '../../../models/index.js';
+import { Visita, Sede, Personal } from '../../../models/index.js';
 import visitaEmailService from '../services/emailService.js';
 import logger from '../../../shared/utils/logger.js';
 

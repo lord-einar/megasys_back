@@ -14,7 +14,7 @@ import {
 import logger from '../../../shared/utils/logger.js';
 import { fechaArgentina } from '../../../shared/utils/fechas.js';
 import AuditService from '../../../shared/services/auditService.js';
-import { tipoEquipoPersonalDeArticulo, etiquetaTipoEquipo } from '../../../shared/constants/tipoEquipo.js';
+import { tipoEquipoPersonalDeArticulo, etiquetaTipoEquipo, tipoArticuloCoincide } from '../../../shared/constants/tipoEquipo.js';
 import { ESTADOS_REMITO_ACTIVOS, planificarTraslado } from './trasladoEquiposPolicy.js';
 
 const hoyISO = () => fechaArgentina();
@@ -193,6 +193,113 @@ class AsignacionInventarioService {
     }
     await asignacion.save();
     return asignacion;
+  }
+
+  /**
+   * Asignaciones activas de una persona con su equipo, opcionalmente solo de un
+   * tipo_equipo de solicitud ('celular' | 'notebook' | 'pc_escritorio'). Es lo que
+   * se ofrece como "equipo a reponer".
+   */
+  async equiposAsignadosDe(personalId, tipoEquipo = null) {
+    const asignaciones = await AsignacionInventario.findAll({
+      where: { personal_id: personalId, activo: true },
+      include: [{
+        model: Inventario,
+        as: 'inventario',
+        attributes: ['id', 'marca', 'modelo', 'numero_serie', 'imei'],
+        include: [{ model: TipoArticulo, as: 'tipoArticulo', attributes: ['id', 'nombre'] }]
+      }],
+      order: [['fecha_asignacion', 'DESC']]
+    });
+    return tipoEquipo
+      ? asignaciones.filter(a => tipoArticuloCoincide(tipoEquipo, a.inventario?.tipoArticulo?.nombre))
+      : asignaciones;
+  }
+
+  // --- Operaciones para el workflow de solicitudes de asignación ---
+  // A diferencia de crear(): corren dentro de la transacción del caller, no mueven
+  // la sede del equipo (lo traslada el remito), no cierran otras asignaciones de
+  // la persona y aceptan cualquier tipo de equipo (incluida PC). El caller valida
+  // disponibilidad y tipo antes de llamarlas.
+
+  /**
+   * Pone el equipo en uso y crea la asignación activa a la persona.
+   * @param {Object} datos - { inventario (instancia), personalId, motivo }
+   */
+  async asignarEnTransaccion({ inventario, personalId, motivo }, { transaction }) {
+    inventario.estado = 'en_uso';
+    await inventario.save({ transaction });
+
+    return AsignacionInventario.create({
+      inventario_id: inventario.id,
+      personal_id: personalId,
+      fecha_asignacion: hoyISO(),
+      motivo,
+      activo: true
+    }, { transaction });
+  }
+
+  /**
+   * Cierra (devolución con fecha de hoy) la asignación activa del equipo a la persona, si existe.
+   */
+  async cerrarAsignacionActiva({ inventarioId, personalId }, { transaction }) {
+    const asignacion = await AsignacionInventario.findOne({
+      where: { inventario_id: inventarioId, personal_id: personalId, activo: true },
+      transaction
+    });
+    if (!asignacion) return null;
+
+    asignacion.activo = false;
+    asignacion.fecha_devolucion = hoyISO();
+    await asignacion.save({ transaction });
+    return asignacion;
+  }
+
+  /**
+   * Devuelve el equipo a "disponible" y cierra su asignación a la persona
+   * (solicitud rechazada o cancelada).
+   */
+  async liberarEnTransaccion({ inventarioId, personalId }, { transaction }) {
+    const inventario = await Inventario.findByPk(inventarioId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (inventario) {
+      inventario.estado = 'disponible';
+      await inventario.save({ transaction });
+    }
+    await this.cerrarAsignacionActiva({ inventarioId, personalId }, { transaction });
+    return inventario;
+  }
+
+  /**
+   * Retira el equipo anterior de una reposición: pasa a mantenimiento o se da de
+   * baja (inactivo), y se cierra su asignación a la persona.
+   * @param {'mantenimiento'|'dado_de_baja'} accion
+   */
+  async retirarEnTransaccion({ inventarioId, personalId, accion }, { transaction }) {
+    const inventario = await Inventario.findByPk(inventarioId, { transaction });
+    if (inventario) {
+      inventario.estado = accion;
+      if (accion === 'dado_de_baja') inventario.activo = false;
+      await inventario.save({ transaction });
+    }
+    await this.cerrarAsignacionActiva({ inventarioId, personalId }, { transaction });
+  }
+
+  /**
+   * Auditoría de las operaciones anteriores. Llamar después del commit: nunca lanza
+   * (AuditService registra el error y sigue).
+   * @param {Object} datos - { accion: 'asignar_equipo'|'liberar_equipo', usuarioEmail, inventario, personalId, solicitud, detalle }
+   */
+  async auditarDesdeSolicitud({ accion, usuarioEmail, inventario, personalId, solicitud, detalle = {} }) {
+    const verbo = accion === 'asignar_equipo' ? 'asignado' : 'liberado';
+    await AuditService.registrarAccion({
+      usuario_email: usuarioEmail,
+      modulo: 'asignaciones',
+      accion,
+      recurso: 'Inventario',
+      recurso_id: inventario.id,
+      descripcion: `${descripcionEquipo(inventario)} ${verbo} por la solicitud ${solicitud.getCodigo()}`,
+      valores_nuevos: { solicitud_id: solicitud.id, personal_id: personalId, ...detalle }
+    });
   }
 
   /**

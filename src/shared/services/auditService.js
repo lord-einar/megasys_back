@@ -1,5 +1,6 @@
 // src/shared/services/auditService.js - SERVICIO DE AUDITORÍA CENTRALIZADO
-import { Auditoria } from '../../models/index.js';
+import { Op } from 'sequelize';
+import { Auditoria, sequelize } from '../../models/index.js';
 import logger from '../utils/logger.js';
 
 /**
@@ -125,8 +126,8 @@ class AuditService {
     if (accion) where.accion = accion;
     if (desde || hasta) {
       where.fecha_accion = {};
-      if (desde) where.fecha_accion.$gte = new Date(desde);
-      if (hasta) where.fecha_accion.$lte = new Date(hasta);
+      if (desde) where.fecha_accion[Op.gte] = new Date(desde);
+      if (hasta) where.fecha_accion[Op.lte] = new Date(hasta);
     }
 
     return await Auditoria.findAll({
@@ -175,8 +176,8 @@ class AuditService {
     const where = {};
     if (desde || hasta) {
       where.fecha_accion = {};
-      if (desde) where.fecha_accion.$gte = new Date(desde);
-      if (hasta) where.fecha_accion.$lte = new Date(hasta);
+      if (desde) where.fecha_accion[Op.gte] = new Date(desde);
+      if (hasta) where.fecha_accion[Op.lte] = new Date(hasta);
     }
 
     // Total de registros
@@ -240,7 +241,7 @@ class AuditService {
       const deletedCount = await Auditoria.destroy({
         where: {
           fecha_accion: {
-            $lt: fechaLimite
+            [Op.lt]: fechaLimite
           }
         }
       });

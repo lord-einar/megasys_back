@@ -34,12 +34,6 @@ class SedeAsignacionService {
         );
       }
 
-      // Validar que el personal tiene grupo Soporte
-      const personalConRol = await Personal.findByPk(personalId, {
-        include: [{ model: Rol, as: 'rol', attributes: ['nombre'] }],
-        transaction: t
-      });
-
       logger.info('Asignando técnico a sede:', {
         sedeId,
         personalId,

@@ -3,22 +3,24 @@ import {
   SolicitudAsignacion,
   SolicitudAsignacionHistorial,
   SolicitudAsignacionAdjunto,
+  PedidoEquipo,
+  PedidoEquipoAdjunto,
   CategoriaEquipo,
   Personal,
-  Rol,
   Inventario,
   AsignacionInventario,
   TipoArticulo,
   Sede,
   Remito,
-  RemitoDetalle,
   sequelize
 } from '../../../models/index.js';
 import logger from '../../../shared/utils/logger.js';
+import remitoService from '../../remitos/services/remitoService.js';
+import asignacionInventarioService from '../../asignaciones/services/asignacionInventarioService.js';
+import roleService from '../../auth/services/roleService.js';
 import stockAlertService from './stockAlertService.js';
 import solicitudAsignacionNotificationService from './solicitudAsignacionNotificationService.js';
-import { TIPO_EQUIPO_TO_TIPO_ARTICULO, tipoArticuloCoincide, etiquetaTipoEquipo } from '../../../shared/constants/tipoEquipo.js';
-import { fechaArgentina } from '../../../shared/utils/fechas.js';
+import { tipoArticuloCoincide, etiquetaTipoEquipo } from '../../../shared/constants/tipoEquipo.js';
 import {
   ESTADOS_PRE_REMITO,
   ESTADOS_GENERAR_REMITO,
@@ -78,6 +80,13 @@ const includeRelaciones = (full = true) => {
     { model: Personal, as: 'canceladoPor', attributes: ['id', 'nombre', 'apellido', 'email'] },
     { model: Remito, as: 'remito', attributes: ['id', 'numero_remito', 'estado', 'fecha'] },
     {
+      // Pedido de autogestión del que salió (si salió de uno): quién aprobó o si fue directo
+      model: PedidoEquipo,
+      as: 'pedidoEquipo',
+      attributes: ['id', 'numero', 'autoaprobado', 'nota_aprobacion', 'decision_fecha'],
+      include: [{ model: Personal, as: 'aprobador', attributes: ['id', 'nombre', 'apellido', 'email'] }]
+    },
+    {
       model: SolicitudAsignacionAdjunto,
       as: 'adjuntos',
       include: [{ model: Personal, as: 'subidoPor', attributes: ['id', 'nombre', 'apellido', 'email'] }]
@@ -102,10 +111,38 @@ class SolicitudAsignacionService {
   }
 
   determinarSolicitanteGrupo(roleAnalysis) {
-    if (roleAnalysis?.hasInfraestructura) return 'infraestructura';
-    if (roleAnalysis?.hasRRHH) return 'rrhh';
-    if (roleAnalysis?.hasCompras) return 'compras';
+    const grupo = roleService.grupoArea(roleAnalysis);
+    if (grupo) return grupo;
     throw new Error('Solo Infraestructura, RRHH o Compras pueden crear solicitudes de asignación');
+  }
+
+  // Reglas de reposición: el equipo actual es obligatorio, debe estar asignado
+  // al beneficiario y ser del tipo solicitado; en robo se exige saber si hubo denuncia.
+  async validarDatosReposicion({ tipo_equipo, motivo, beneficiario_personal_id, inventario_anterior_id, denuncia_presentada }, transaction) {
+    if (MOTIVOS_REPOSICION.includes(motivo)) {
+      if (!inventario_anterior_id) {
+        throw new Error('Para una reposición es obligatorio indicar el equipo actual del beneficiario');
+      }
+      const asignacion = await AsignacionInventario.findOne({
+        where: { inventario_id: inventario_anterior_id, personal_id: beneficiario_personal_id, activo: true },
+        transaction
+      });
+      if (!asignacion) throw new Error('El equipo indicado no está asignado actualmente al beneficiario');
+
+      const inv = await Inventario.findByPk(inventario_anterior_id, {
+        include: [{ model: TipoArticulo, as: 'tipoArticulo' }],
+        transaction
+      });
+      if (!tipoArticuloCoincide(tipo_equipo, inv?.tipoArticulo?.nombre)) {
+        throw new Error('El tipo del equipo actual no coincide con el tipo de equipo solicitado');
+      }
+    } else if (inventario_anterior_id) {
+      throw new Error('inventario_anterior_id solo aplica a reposiciones');
+    }
+
+    if (motivo === 'reposicion_robo' && (denuncia_presentada === null || denuncia_presentada === undefined)) {
+      throw new Error('Para reposición por robo debe indicarse si se presentó denuncia');
+    }
   }
 
   async listar(filtros = {}, paginacion = {}) {
@@ -195,59 +232,6 @@ class SolicitudAsignacionService {
     });
   }
 
-  async lookupPersonal({ q = '', limit = 50 } = {}) {
-    const where = { activo: true };
-    if (q) {
-      where[Op.or] = [
-        { nombre: { [Op.iLike]: `%${q}%` } },
-        { apellido: { [Op.iLike]: `%${q}%` } },
-        { email: { [Op.iLike]: `%${q}%` } }
-      ];
-    }
-    return Personal.findAll({
-      where,
-      attributes: ['id', 'nombre', 'apellido', 'email', 'sede_id'],
-      include: [{ model: Sede, as: 'sede', attributes: ['id', 'nombre_sede'] }],
-      order: [['apellido', 'ASC'], ['nombre', 'ASC']],
-      limit: Math.min(parseInt(limit, 10) || 50, 200)
-    });
-  }
-
-  async lookupInventarioDisponible({ tipo_equipo, categoria_id } = {}) {
-    const where = { estado: 'disponible', activo: true };
-
-    if (tipo_equipo) {
-      const nombreBuscar = TIPO_EQUIPO_TO_TIPO_ARTICULO[tipo_equipo] || 'Celular';
-      const tiposArticulo = await TipoArticulo.findAll({
-        where: { nombre: { [Op.iLike]: `%${nombreBuscar}%` } },
-        attributes: ['id', 'nombre']
-      });
-      // Filtro estricto por coincidencia de tipo (evita que "PC" matchee parcialmente otros nombres).
-      const idsValidos = tiposArticulo
-        .filter(t => tipoArticuloCoincide(tipo_equipo, t.nombre))
-        .map(t => t.id);
-      if (!idsValidos.length) return [];
-      where.tipo_articulo_id = { [Op.in]: idsValidos };
-    }
-
-    if (categoria_id) where.categoria_id = categoria_id;
-
-    // Se ofrece cualquier equipo disponible del tipo/categoría, sin importar la
-    // sede (consistente con lo que muestra "Stock disponible"). La sede del equipo
-    // se usa luego como origen del remito.
-
-    return Inventario.findAll({
-      where,
-      include: [
-        { model: TipoArticulo, as: 'tipoArticulo', attributes: ['id', 'nombre'] },
-        { model: Sede, as: 'sedePrincipal', attributes: ['id', 'nombre_sede', 'localidad'] },
-        { model: CategoriaEquipo, as: 'categoria', attributes: ['id', 'nombre', 'tipo'] }
-      ],
-      order: [['marca', 'ASC'], ['modelo', 'ASC']],
-      limit: 500
-    });
-  }
-
   async crear(payload, contexto) {
     const {
       tipo_equipo,
@@ -268,29 +252,9 @@ class SolicitudAsignacionService {
     }
 
     const esReposicion = MOTIVOS_REPOSICION.includes(motivo);
-
-    if (esReposicion) {
-      if (!inventario_anterior_id) {
-        throw new Error('Para una reposición es obligatorio indicar el equipo actual del beneficiario');
-      }
-      const asignacion = await AsignacionInventario.findOne({
-        where: { inventario_id: inventario_anterior_id, personal_id: beneficiario_personal_id, activo: true }
-      });
-      if (!asignacion) throw new Error('El equipo indicado no está asignado actualmente al beneficiario');
-
-      const inv = await Inventario.findByPk(inventario_anterior_id, {
-        include: [{ model: TipoArticulo, as: 'tipoArticulo' }]
-      });
-      if (!tipoArticuloCoincide(tipo_equipo, inv?.tipoArticulo?.nombre)) {
-        throw new Error('El tipo del equipo actual no coincide con el tipo de equipo solicitado');
-      }
-    } else {
-      if (inventario_anterior_id) throw new Error('inventario_anterior_id solo aplica a reposiciones');
-    }
-
-    if (motivo === 'reposicion_robo' && (denuncia_presentada === null || denuncia_presentada === undefined)) {
-      throw new Error('Para reposición por robo debe indicarse si se presentó denuncia');
-    }
+    await this.validarDatosReposicion({
+      tipo_equipo, motivo, beneficiario_personal_id, inventario_anterior_id, denuncia_presentada
+    });
 
     const solicitante = await this.resolverPersonal(contexto.email);
     const solicitante_grupo = this.determinarSolicitanteGrupo(contexto.roleAnalysis);
@@ -325,6 +289,71 @@ class SolicitudAsignacionService {
   }
 
   /**
+   * Crea la solicitud de un pedido de autogestión aprobado (o autoaprobado):
+   * la persona es solicitante y beneficiaria, grupo 'autogestion'. Revalida la
+   * reposición (el equipo anterior pudo cambiar mientras esperaba) y copia los
+   * adjuntos. Corre en la transacción del caller; avisar con notificarCreadaPorId
+   * después del commit.
+   * @param {Object} pedido - instancia de PedidoEquipo
+   * @param {Object} datos - { actorPersonalId: quien aprobó (o el solicitante si se autoaprobó), comentario }
+   */
+  async crearDesdePedido(pedido, { actorPersonalId, comentario }, t) {
+    const esReposicion = MOTIVOS_REPOSICION.includes(pedido.motivo);
+    const datos = {
+      tipo_equipo: pedido.tipo_equipo,
+      motivo: pedido.motivo,
+      beneficiario_personal_id: pedido.solicitante_personal_id,
+      inventario_anterior_id: esReposicion ? pedido.inventario_anterior_id : null,
+      denuncia_presentada: pedido.motivo === 'reposicion_robo' ? !!pedido.denuncia_presentada : null
+    };
+    await this.validarDatosReposicion(datos, t);
+
+    const s = await SolicitudAsignacion.create({
+      ...datos,
+      observacion_solicitante: pedido.observacion,
+      solicitante_personal_id: pedido.solicitante_personal_id,
+      solicitante_grupo: 'autogestion',
+      pedido_equipo_id: pedido.id,
+      estado: 'pendiente_infra'
+    }, { transaction: t });
+
+    await SolicitudAsignacionHistorial.create({
+      solicitud_id: s.id,
+      accion: 'creada',
+      actor_personal_id: actorPersonalId,
+      actor_grupo: 'autogestion',
+      comentario
+    }, { transaction: t });
+
+    const adjuntos = await PedidoEquipoAdjunto.findAll({ where: { pedido_id: pedido.id }, transaction: t });
+    for (const adjunto of adjuntos) {
+      await this.agregarAdjuntoDePedido(s.id, adjunto, pedido.solicitante_personal_id, t);
+    }
+
+    logger.info('Solicitud de asignación creada desde autogestión', { id: s.id, pedido: pedido.id });
+    return s;
+  }
+
+  /** Copia un adjunto del pedido a la solicitud (mismo archivo en storage). */
+  async agregarAdjuntoDePedido(solicitudId, adjunto, subidoPorId, transaction) {
+    return SolicitudAsignacionAdjunto.create({
+      solicitud_id: solicitudId,
+      tipo: adjunto.tipo,
+      filename: adjunto.filename,
+      url: adjunto.url,
+      nombre_original: adjunto.nombre_original,
+      tamanio: adjunto.tamanio,
+      mime_type: adjunto.mime_type,
+      subido_por_id: subidoPorId
+    }, { transaction });
+  }
+
+  async notificarCreadaPorId(id) {
+    const completa = await this.obtener(id);
+    if (completa) solicitudAsignacionNotificationService.notificarCreada(completa).catch(() => {});
+  }
+
+  /**
    * Edita los datos de una solicitud ya creada. Solo permitido en estados no
    * terminales. Registra la edición en el historial y avisa por mail a
    * Compras, RRHH e Infraestructura.
@@ -349,16 +378,6 @@ class SolicitudAsignacionService {
         throw new Error('No se puede editar una solicitud que ya tiene equipo asignado');
       }
 
-      // No permitir cambiar el tipo de equipo si ya hay un equipo asignado
-      // (quedaría inconsistente con el inventario en uso).
-      if (
-        payload.tipo_equipo &&
-        payload.tipo_equipo !== s.tipo_equipo &&
-        s.inventario_asignado_id
-      ) {
-        throw new Error('No se puede cambiar el tipo de equipo mientras haya un equipo asignado. Liberá el equipo primero.');
-      }
-
       // Validar beneficiario si cambia
       if (payload.beneficiario_personal_id && payload.beneficiario_personal_id !== s.beneficiario_personal_id) {
         const beneficiario = await Personal.findByPk(payload.beneficiario_personal_id, { transaction: t });
@@ -367,15 +386,20 @@ class SolicitudAsignacionService {
         }
       }
 
-      const tipoFinal = payload.tipo_equipo || s.tipo_equipo;
       const motivoFinal = payload.motivo || s.motivo;
       const esReposicion = MOTIVOS_REPOSICION.includes(motivoFinal);
+
+      // Los campos que dependen del motivo se limpian aunque no vengan en el
+      // payload, para no dejar un equipo anterior o una denuncia huérfanos.
+      const cambios = { ...payload };
+      if (!esReposicion) cambios.inventario_anterior_id = null;
+      if (motivoFinal !== 'reposicion_robo') cambios.denuncia_presentada = null;
 
       // Construir diff de campos que efectivamente cambian
       const diff = {};
       for (const campo of CAMPOS_EDITABLES) {
-        if (!(campo in payload)) continue;
-        let nuevoValor = payload[campo];
+        if (!(campo in cambios)) continue;
+        let nuevoValor = cambios[campo];
 
         if (campo === 'inventario_anterior_id') {
           nuevoValor = esReposicion ? (nuevoValor || null) : null;
@@ -395,11 +419,21 @@ class SolicitudAsignacionService {
         throw new Error('No hay cambios para guardar');
       }
 
+      // Solo se revalida si cambió algo que afecta la reposición (editar la
+      // descripción no debe fallar porque el equipo anterior ya se devolvió).
+      const CAMPOS_REPOSICION = ['tipo_equipo', 'motivo', 'beneficiario_personal_id', 'inventario_anterior_id', 'denuncia_presentada'];
+      if (CAMPOS_REPOSICION.some(c => c in diff)) {
+        await this.validarDatosReposicion({
+          tipo_equipo: s.tipo_equipo,
+          motivo: s.motivo,
+          beneficiario_personal_id: s.beneficiario_personal_id,
+          inventario_anterior_id: s.inventario_anterior_id,
+          denuncia_presentada: s.denuncia_presentada
+        }, t);
+      }
+
       const actor = await this.resolverPersonal(contexto.email);
-      const grupoActor = contexto.roleAnalysis?.hasInfraestructura ? 'infraestructura'
-        : contexto.roleAnalysis?.hasRRHH ? 'rrhh'
-        : contexto.roleAnalysis?.hasCompras ? 'compras'
-        : 'desconocido';
+      const grupoActor = roleService.grupoArea(contexto.roleAnalysis) ?? 'desconocido';
 
       await s.save({ transaction: t });
 
@@ -505,30 +539,12 @@ class SolicitudAsignacionService {
   }
 
   async liberarEquipo(solicitud, t) {
-    if (!solicitud.inventario_asignado_id) return;
+    if (!solicitud.inventario_asignado_id) return null;
 
-    const inv = await Inventario.findByPk(solicitud.inventario_asignado_id, {
-      transaction: t,
-      lock: t.LOCK.UPDATE
-    });
-    if (inv) {
-      inv.estado = 'disponible';
-      await inv.save({ transaction: t });
-    }
-
-    const asig = await AsignacionInventario.findOne({
-      where: {
-        inventario_id: solicitud.inventario_asignado_id,
-        personal_id: solicitud.beneficiario_personal_id,
-        activo: true
-      },
-      transaction: t
-    });
-    if (asig) {
-      asig.activo = false;
-      asig.fecha_devolucion = fechaArgentina();
-      await asig.save({ transaction: t });
-    }
+    const liberado = await asignacionInventarioService.liberarEnTransaccion({
+      inventarioId: solicitud.inventario_asignado_id,
+      personalId: solicitud.beneficiario_personal_id
+    }, { transaction: t });
 
     solicitud.inventario_asignado_id = null;
     solicitud.categoria_id = null;
@@ -536,6 +552,20 @@ class SolicitudAsignacionService {
     solicitud.infra_fecha = null;
     solicitud.equipo_anterior_accion = null;
     solicitud.equipo_asignado_por_compras = false;
+    return liberado;
+  }
+
+  // Auditoría post-commit de un equipo liberado por rechazo o cancelación
+  auditarLiberacion(inventario, solicitud, contexto) {
+    if (!inventario) return;
+    asignacionInventarioService.auditarDesdeSolicitud({
+      accion: 'liberar_equipo',
+      usuarioEmail: contexto.email,
+      inventario,
+      personalId: solicitud.beneficiario_personal_id,
+      solicitud,
+      detalle: { estado_solicitud: solicitud.estado }
+    }).catch(() => {});
   }
 
   async crearBorradorComprasSiListo(solicitud, t, actor, actorGrupo) {
@@ -555,30 +585,12 @@ class SolicitudAsignacionService {
       throw new Error('El beneficiario no tiene sede principal asignada.');
     }
 
-    const [seqRow] = await sequelize.query(
-      "SELECT NEXTVAL('remito_numero_seq') AS numero",
-      { type: Sequelize.QueryTypes.SELECT, transaction: t }
-    );
-    const year = new Date().getFullYear();
-    const numero_remito = `REM-${year}-${String(seqRow.numero).padStart(3, '0')}`;
-
-    const remito = await Remito.create({
-      numero_remito,
-      fecha: new Date(),
-      sede_origen_id: inventario.sede_id,
-      sede_destino_id: beneficiario.sede_id,
-      solicitante_id: solicitud.beneficiario_personal_id,
-      tecnico_asignado_id: null,
+    const remito = await remitoService.crearDesdeSolicitudAsignacion({
+      inventario,
+      beneficiario,
       estado: 'borrador',
-      generado_desde_solicitud_asignacion: true,
       observaciones: `Borrador generado desde solicitud ${solicitud.getCodigo()} - ${solicitud.tipo_equipo} - ${(solicitud.motivo || '').replaceAll('_', ' ')}`
-    }, { transaction: t });
-
-    await RemitoDetalle.create({
-      remito_id: remito.id,
-      inventario_id: solicitud.inventario_asignado_id,
-      es_prestamo: false
-    }, { transaction: t });
+    }, t);
 
     solicitud.remito_id = remito.id;
     solicitud.estado = 'remito_generado';
@@ -590,7 +602,7 @@ class SolicitudAsignacionService {
       actor_personal_id: actor.id,
       actor_grupo: actorGrupo,
       comentario: 'Borrador generado al completarse la asignación de Compras y las aprobaciones de Infra y RRHH',
-      diff: { remito_id: remito.id, numero_remito, estado_remito: 'borrador' }
+      diff: { remito_id: remito.id, numero_remito: remito.numero_remito, estado_remito: 'borrador' }
     }, { transaction: t });
 
     return remito;
@@ -627,16 +639,21 @@ class SolicitudAsignacionService {
         throw new Error(`No se puede asignar equipo desde el estado ${s.estado}`);
       }
 
+      // Lock sin include (FOR UPDATE no admite el lado nullable de un LEFT JOIN):
+      // dos solicitudes no pueden tomar el mismo equipo a la vez.
       const inventario = await Inventario.findByPk(inventario_id, {
-        include: [{ model: TipoArticulo, as: 'tipoArticulo' }],
-        transaction: t
+        transaction: t,
+        lock: t.LOCK.UPDATE
       });
       if (!inventario) throw new Error('Equipo de inventario no encontrado');
       if (!inventario.activo) throw new Error('El equipo no está activo');
       if (inventario.estado !== 'disponible') throw new Error(`El equipo no está disponible (estado: ${inventario.estado})`);
 
-      if (!tipoArticuloCoincide(s.tipo_equipo, inventario.tipoArticulo?.nombre)) {
-        throw new Error(`El equipo seleccionado es ${inventario.tipoArticulo?.nombre} pero la solicitud es de ${etiquetaTipoEquipo(s.tipo_equipo)}`);
+      const tipoArticulo = inventario.tipo_articulo_id
+        ? await TipoArticulo.findByPk(inventario.tipo_articulo_id, { transaction: t })
+        : null;
+      if (!tipoArticuloCoincide(s.tipo_equipo, tipoArticulo?.nombre)) {
+        throw new Error(`El equipo seleccionado es ${tipoArticulo?.nombre} pero la solicitud es de ${etiquetaTipoEquipo(s.tipo_equipo)}`);
       }
 
       if (actorEsCompras) {
@@ -651,33 +668,17 @@ class SolicitudAsignacionService {
 
       // Gestionar equipo anterior si es reposición
       if (s.esReposicion() && s.inventario_anterior_id && equipo_anterior_accion) {
-        const anterior = await Inventario.findByPk(s.inventario_anterior_id, { transaction: t });
-        if (anterior) {
-          anterior.estado = equipo_anterior_accion;
-          if (equipo_anterior_accion === 'dado_de_baja') anterior.activo = false;
-          await anterior.save({ transaction: t });
-        }
-        const asigAnterior = await AsignacionInventario.findOne({
-          where: { inventario_id: s.inventario_anterior_id, personal_id: s.beneficiario_personal_id, activo: true },
-          transaction: t
-        });
-        if (asigAnterior) {
-          asigAnterior.activo = false;
-          asigAnterior.fecha_devolucion = fechaArgentina();
-          await asigAnterior.save({ transaction: t });
-        }
+        await asignacionInventarioService.retirarEnTransaccion({
+          inventarioId: s.inventario_anterior_id,
+          personalId: s.beneficiario_personal_id,
+          accion: equipo_anterior_accion
+        }, { transaction: t });
       }
 
-      inventario.estado = 'en_uso';
-      await inventario.save({ transaction: t });
-
-      const hoy = fechaArgentina();
-      await AsignacionInventario.create({
-        inventario_id,
-        personal_id: s.beneficiario_personal_id,
-        fecha_asignacion: hoy,
-        motivo: `Solicitud ${s.getCodigo()} [${s.id}]`,
-        activo: true
+      await asignacionInventarioService.asignarEnTransaccion({
+        inventario,
+        personalId: s.beneficiario_personal_id,
+        motivo: `Solicitud ${s.getCodigo()} [${s.id}]`
       }, { transaction: t });
 
       const actor = await this.resolverPersonal(contexto.email);
@@ -729,6 +730,19 @@ class SolicitudAsignacionService {
         invParaAlert.modelo,
         invParaAlert.tipo_articulo_id
       ).catch(() => {});
+
+      asignacionInventarioService.auditarDesdeSolicitud({
+        accion: 'asignar_equipo',
+        usuarioEmail: contexto.email,
+        inventario: invParaAlert,
+        personalId: solicitud.beneficiario_personal_id,
+        solicitud,
+        detalle: {
+          asignado_por: solicitud.equipo_asignado_por_compras ? 'compras' : 'infraestructura',
+          equipo_anterior_id: equipo_anterior_accion ? solicitud.inventario_anterior_id : null,
+          equipo_anterior_accion: equipo_anterior_accion || null
+        }
+      }).catch(() => {});
     }
 
     const completa = await this.obtener(solicitud.id);
@@ -784,83 +798,36 @@ class SolicitudAsignacionService {
     return solicitud;
   }
 
-  async lookupSoporte() {
-    // Para remitos generados desde solicitudes de asignación, además de los
-    // técnicos de sede se incluye al personal de Compras (suele entregar los
-    // celulares). Este lookup es exclusivo de este flujo; "Nuevo remito" usa
-    // otro criterio y no se ve afectado.
-    const attributes = ['id', 'nombre', 'apellido', 'email'];
-    const [tecnicos, compras] = await Promise.all([
-      Personal.findAll({
-        where: { activo: true },
-        include: [{ model: Rol, as: 'rol', where: { nombre: 'Tecnico sede' }, attributes: [] }],
-        attributes
-      }),
-      Personal.findAll({
-        where: { activo: true, privilegio_app: 'compras' },
-        attributes
-      })
-    ]);
-
-    const porId = new Map();
-    [...tecnicos, ...compras].forEach(p => porId.set(p.id, p));
-    return Array.from(porId.values()).sort((a, b) => {
-      const porApellido = (a.apellido || '').localeCompare(b.apellido || '');
-      return porApellido !== 0 ? porApellido : (a.nombre || '').localeCompare(b.nombre || '');
-    });
-  }
-
   async generarRemito(id, { tecnico_id } = {}, contexto) {
     return sequelize.transaction(async (t) => {
-      const s = await SolicitudAsignacion.findByPk(id, {
-        include: [
-          {
-            model: Inventario,
-            as: 'inventarioAsignado',
-            include: [{ model: Sede, as: 'sedePrincipal' }]
-          },
-          { model: Personal, as: 'beneficiario' }
-        ],
-        transaction: t
-      });
+      // Lock sin include: un doble clic no puede generar dos remitos.
+      const s = await SolicitudAsignacion.findByPk(id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!s) throw new Error('Solicitud no encontrada');
       if (!ESTADOS_GENERAR_REMITO.includes(s.estado)) {
         throw new Error(`No se puede generar remito desde el estado ${s.estado}`);
       }
       if (s.remito_id) throw new Error('La solicitud ya tiene un remito generado');
-      if (!s.inventarioAsignado) throw new Error('La solicitud no tiene equipo asignado');
-      if (!s.inventarioAsignado.sede_id) {
+
+      const [inventarioAsignado, beneficiario] = await Promise.all([
+        s.inventario_asignado_id ? Inventario.findByPk(s.inventario_asignado_id, { transaction: t }) : null,
+        Personal.findByPk(s.beneficiario_personal_id, { transaction: t })
+      ]);
+      if (!inventarioAsignado) throw new Error('La solicitud no tiene equipo asignado');
+      if (!inventarioAsignado.sede_id) {
         throw new Error('El equipo asignado no tiene sede definida. Actualizá la sede del equipo en inventario antes de generar el remito.');
       }
-      if (!s.beneficiario?.sede_id) {
+      if (!beneficiario?.sede_id) {
         throw new Error('El beneficiario no tiene sede principal asignada.');
       }
 
       const actor = await this.resolverPersonal(contexto.email);
 
-      const [seqRow] = await sequelize.query(
-        "SELECT NEXTVAL('remito_numero_seq') AS numero",
-        { type: Sequelize.QueryTypes.SELECT, transaction: t }
-      );
-      const year = new Date().getFullYear();
-      const numero_remito = `REM-${year}-${String(seqRow.numero).padStart(3, '0')}`;
-
-      const remito = await Remito.create({
-        numero_remito,
-        fecha: new Date(),
-        sede_origen_id: s.inventarioAsignado.sede_id,
-        sede_destino_id: s.beneficiario.sede_id,
-        solicitante_id: s.beneficiario_personal_id,
-        tecnico_asignado_id: tecnico_id || null,
-        generado_desde_solicitud_asignacion: true,
+      const remito = await remitoService.crearDesdeSolicitudAsignacion({
+        inventario: inventarioAsignado,
+        beneficiario,
+        tecnicoId: tecnico_id || null,
         observaciones: `Solicitud ${s.getCodigo()} — ${s.tipo_equipo} — ${(s.motivo || '').replaceAll('_', ' ')}`
-      }, { transaction: t });
-
-      await RemitoDetalle.create({
-        remito_id: remito.id,
-        inventario_id: s.inventario_asignado_id,
-        es_prestamo: false
-      }, { transaction: t });
+      }, t);
 
       s.remito_id = remito.id;
       // Si el equipo ya se entregó, 'finalizada' es terminal y no se pisa: el
@@ -874,10 +841,10 @@ class SolicitudAsignacionService {
         actor_personal_id: actor.id,
         actor_grupo: 'infraestructura',
         comentario: s.estado === 'finalizada' ? 'Remito generado sobre una entrega ya realizada' : null,
-        diff: { remito_id: remito.id, numero_remito }
+        diff: { remito_id: remito.id, numero_remito: remito.numero_remito }
       }, { transaction: t });
 
-      logger.info('Remito generado desde solicitud', { solicitud: s.getCodigo(), numero_remito });
+      logger.info('Remito generado desde solicitud', { solicitud: s.getCodigo(), numero_remito: remito.numero_remito });
       return s;
     });
   }
@@ -896,10 +863,7 @@ class SolicitudAsignacionService {
       }
 
       const actor = await this.resolverPersonal(contexto.email);
-      const grupoActor = contexto.roleAnalysis?.hasInfraestructura ? 'infraestructura'
-        : contexto.roleAnalysis?.hasRRHH ? 'rrhh'
-        : contexto.roleAnalysis?.hasCompras ? 'compras'
-        : 'infraestructura';
+      const grupoActor = roleService.grupoArea(contexto.roleAnalysis) ?? 'infraestructura';
 
       s.cierre_personal_id = actor.id;
       s.cierre_fecha = new Date();
@@ -923,26 +887,30 @@ class SolicitudAsignacionService {
   async rechazar(id, { motivo }, contexto) {
     if (!motivo || !motivo.trim()) throw new Error('El motivo de rechazo es obligatorio');
 
+    let liberado = null;
     const solicitud = await sequelize.transaction(async (t) => {
       const s = await SolicitudAsignacion.findByPk(id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!s) throw new Error('Solicitud no encontrada');
 
-      const grupoActor = contexto.roleAnalysis?.hasInfraestructura ? 'infraestructura'
-        : contexto.roleAnalysis?.hasRRHH ? 'rrhh'
-        : null;
-
-      if (s.estado === 'pendiente_infra' && grupoActor !== 'infraestructura') {
-        throw new Error('Solo Infraestructura puede rechazar en este estado');
-      }
-      if (s.estado === 'pendiente_rrhh' && grupoActor !== 'rrhh') {
-        throw new Error('Solo RRHH puede rechazar en este estado');
-      }
-      if (!['pendiente_infra', 'pendiente_rrhh'].includes(s.estado)) {
+      // El grupo que rechaza lo define el estado: un usuario en Infra y RRHH
+      // rechaza como Infra en pendiente_infra y como RRHH en pendiente_rrhh.
+      let grupoActor;
+      if (s.estado === 'pendiente_infra') {
+        if (!contexto.roleAnalysis?.hasInfraestructura) {
+          throw new Error('Solo Infraestructura puede rechazar en este estado');
+        }
+        grupoActor = 'infraestructura';
+      } else if (s.estado === 'pendiente_rrhh') {
+        if (!contexto.roleAnalysis?.hasRRHH) {
+          throw new Error('Solo RRHH puede rechazar en este estado');
+        }
+        grupoActor = 'rrhh';
+      } else {
         throw new Error(`No se puede rechazar desde el estado ${s.estado}`);
       }
 
       if (s.inventario_asignado_id) {
-        await this.liberarEquipo(s, t);
+        liberado = await this.liberarEquipo(s, t);
       }
 
       const actor = await this.resolverPersonal(contexto.email);
@@ -964,6 +932,8 @@ class SolicitudAsignacionService {
       return s;
     });
 
+    this.auditarLiberacion(liberado, solicitud, contexto);
+
     const completa = await this.obtener(solicitud.id);
     solicitudAsignacionNotificationService.notificarRechazada(completa).catch(() => {});
     return solicitud;
@@ -972,6 +942,7 @@ class SolicitudAsignacionService {
   async cancelar(id, { motivo }, contexto) {
     if (!motivo || !motivo.trim()) throw new Error('El motivo de cancelación es obligatorio');
 
+    let liberado = null;
     const solicitud = await sequelize.transaction(async (t) => {
       const s = await SolicitudAsignacion.findByPk(id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!s) throw new Error('Solicitud no encontrada');
@@ -983,13 +954,10 @@ class SolicitudAsignacionService {
       }
 
       if (s.inventario_asignado_id) {
-        await this.liberarEquipo(s, t);
+        liberado = await this.liberarEquipo(s, t);
       }
 
-      const grupoActor = contexto.roleAnalysis?.hasInfraestructura ? 'infraestructura'
-        : contexto.roleAnalysis?.hasRRHH ? 'rrhh'
-        : contexto.roleAnalysis?.hasCompras ? 'compras'
-        : 'desconocido';
+      const grupoActor = roleService.grupoArea(contexto.roleAnalysis) ?? 'desconocido';
 
       const actor = await this.resolverPersonal(contexto.email);
       s.cancelacion_motivo = motivo.trim();
@@ -1009,6 +977,8 @@ class SolicitudAsignacionService {
       logger.info('Solicitud cancelada', { id: s.id, por: actor.email, grupo: grupoActor });
       return s;
     });
+
+    this.auditarLiberacion(liberado, solicitud, contexto);
 
     const completa = await this.obtener(solicitud.id);
     solicitudAsignacionNotificationService.notificarCancelada(completa).catch(() => {});

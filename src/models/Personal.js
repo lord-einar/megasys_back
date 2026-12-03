@@ -63,7 +63,7 @@ const Personal = sequelize.define('Personal', {
     allowNull: true,
     validate: {
       is: {
-        args: /^[\+]?[0-9\s\-\(\)]+$/,
+        args: /^[+]?[0-9\s\-()]+$/,
         msg: 'El formato del teléfono no es válido'
       }
     }
@@ -81,6 +81,15 @@ const Personal = sequelize.define('Personal', {
     allowNull: true,
     references: {
       model: 'roles',
+      key: 'id'
+    }
+  },
+  // Puesto del organigrama de RRHH (ver models/Puesto.js)
+  puesto_id: {
+    type: DataTypes.UUID,
+    allowNull: true,
+    references: {
+      model: 'puestos',
       key: 'id'
     }
   },

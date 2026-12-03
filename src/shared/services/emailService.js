@@ -33,7 +33,6 @@ const SMTP_CONFIG = {
 const EMAIL_FROM = process.env.SMTP_FROM || 'remitos@megatlon.com.ar';
 const EMAIL_INFRAESTRUCTURA = process.env.EMAIL_INFRAESTRUCTURA || 'infraestructura@megatlon.com.ar';
 const EMAIL_COMPRAS = process.env.EMAIL_COMPRAS || 'compras@megatlon.com.ar';
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
 // Activar Graph API en producción o si se fuerza explícitamente
 const USE_GRAPH_API = process.env.USE_GRAPH_API === 'true' || process.env.NODE_ENV === 'production';
 

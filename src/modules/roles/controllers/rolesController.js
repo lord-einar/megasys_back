@@ -1,5 +1,5 @@
 // src/modules/roles/controllers/rolesController.js
-import { Rol, sequelize } from '../../../models/index.js';
+import { Rol } from '../../../models/index.js';
 import { success, paginated, error } from '../../../shared/utils/response.js';
 import asyncHandler from '../../../shared/utils/asyncHandler.js';
 import logger from '../../../shared/utils/logger.js';
@@ -183,7 +183,7 @@ class RolesController {
     // Get previous values for audit
     const previousData = rol.toJSON();
 
-    const resultado = await TransactionWrapper.execute({
+    await TransactionWrapper.execute({
       operation: async (transaction) => {
         await rol.update({ activo: false }, { transaction });
         return rol;

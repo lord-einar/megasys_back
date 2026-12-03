@@ -1,24 +1,12 @@
 import solicitudAsignacionService from '../services/solicitudAsignacionService.js';
+import solicitudAsignacionLookupService from '../services/solicitudAsignacionLookupService.js';
 import roleService from '../../auth/services/roleService.js';
 import { success, error, paginated } from '../../../shared/utils/response.js';
 import logger from '../../../shared/utils/logger.js';
-import multer from 'multer';
-import path from 'path';
-import { randomUUID } from 'node:crypto';
-import { SolicitudAsignacion, SolicitudAsignacionAdjunto, SolicitudAsignacionHistorial } from '../../../models/index.js';
-import storageService from '../../../shared/services/storageService.js';
+import { SolicitudAsignacionAdjunto, SolicitudAsignacionHistorial } from '../../../models/index.js';
+import { guardarAdjunto, uploadAdjuntoMiddleware } from '../../../shared/middleware/uploadAdjunto.js';
 
-const MAX_ADJUNTO_MB = 8;
-const ALLOWED_MIME = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
-
-export const uploadAdjuntoMiddleware = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_ADJUNTO_MB * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (ALLOWED_MIME.includes(file.mimetype)) cb(null, true);
-    else cb(new Error('Solo se permiten imágenes JPG/PNG/WEBP o PDF'));
-  }
-}).single('archivo');
+export { uploadAdjuntoMiddleware };
 
 const buildContexto = (req) => ({
   email: req.user?.email,
@@ -28,7 +16,7 @@ const buildContexto = (req) => ({
 class SolicitudAsignacionController {
   lookupPersonal = async (req, res) => {
     try {
-      const items = await solicitudAsignacionService.lookupPersonal(req.query);
+      const items = await solicitudAsignacionLookupService.lookupPersonal(req.query);
       return success(res, items);
     } catch (err) {
       logger.error('Error en lookup de personal para solicitudes de asignación:', err);
@@ -38,7 +26,7 @@ class SolicitudAsignacionController {
 
   lookupInventarioDisponible = async (req, res) => {
     try {
-      const items = await solicitudAsignacionService.lookupInventarioDisponible(req.query);
+      const items = await solicitudAsignacionLookupService.lookupInventarioDisponible(req.query);
       return success(res, items);
     } catch (err) {
       logger.error('Error en lookup de inventario disponible:', err);
@@ -169,7 +157,7 @@ class SolicitudAsignacionController {
 
   lookupSoporte = async (req, res) => {
     try {
-      const items = await solicitudAsignacionService.lookupSoporte();
+      const items = await solicitudAsignacionLookupService.lookupSoporte();
       return success(res, items);
     } catch (err) {
       logger.error('Error en lookup de soporte:', err);
@@ -260,20 +248,11 @@ class SolicitudAsignacionController {
       if (!solicitud) return error(res, 'Solicitud no encontrada', 404);
 
       const actor = await solicitudAsignacionService.resolverPersonal(req.user?.email);
-      const ext = path.extname(req.file.originalname).toLowerCase()
-        || (req.file.mimetype === 'application/pdf' ? '.pdf' : '.jpg');
-      const filename = `${randomUUID()}${ext}`;
-      const folder = `solicitudes-asignacion/${id}`;
-      const url = await storageService.uploadImage(req.file.buffer, filename, folder, req.file.mimetype);
-
+      const archivo = await guardarAdjunto(req.file, `solicitudes-asignacion/${id}`);
       const adjunto = await SolicitudAsignacionAdjunto.create({
         solicitud_id: id,
         tipo,
-        filename,
-        url,
-        nombre_original: req.file.originalname,
-        tamanio: req.file.size,
-        mime_type: req.file.mimetype,
+        ...archivo,
         subido_por_id: actor.id
       });
 

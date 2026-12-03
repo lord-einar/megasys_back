@@ -70,6 +70,38 @@ class RemitoService {
   }
 
   /**
+   * Crea el remito de una solicitud de asignación: un único equipo, sin préstamo,
+   * de la sede del equipo a la sede principal del beneficiario. Corre dentro de la
+   * transacción del workflow y no genera PDF ni mails (eso ocurre al preparar el
+   * remito desde el módulo Remitos). Las validaciones de sede las hace el caller.
+   * @param {Object} datos - { inventario, beneficiario, tecnicoId, estado, observaciones }
+   * @param {Object} transaction - transacción del workflow
+   */
+  async crearDesdeSolicitudAsignacion({ inventario, beneficiario, tecnicoId = null, estado, observaciones }, transaction) {
+    const numero_remito = await this.generarNumeroRemito(transaction);
+
+    const remito = await Remito.create({
+      numero_remito,
+      fecha: new Date(),
+      sede_origen_id: inventario.sede_id,
+      sede_destino_id: beneficiario.sede_id,
+      solicitante_id: beneficiario.id,
+      tecnico_asignado_id: tecnicoId,
+      generado_desde_solicitud_asignacion: true,
+      observaciones,
+      ...(estado ? { estado } : {})
+    }, { transaction });
+
+    await RemitoDetalle.create({
+      remito_id: remito.id,
+      inventario_id: inventario.id,
+      es_prestamo: false
+    }, { transaction });
+
+    return remito;
+  }
+
+  /**
    * Validar que inventario existe, está activo y disponible
    */
   async validarInventarioDisponible(inventarioId, sedeId) {
@@ -268,8 +300,6 @@ class RemitoService {
       sede_origen_id,
       sede_destino_id,
       fecha,
-      es_prestamo,
-      fecha_devolucion_estimada,
       observaciones,
       articulos // Array de { inventario_id, es_prestamo, fecha_devolucion_esperada }
     } = datosNueva;
@@ -501,8 +531,7 @@ class RemitoService {
       solicitante_id = null,
       tecnico_id = null,
       sede_origen_id = null,
-      sede_destino_id = null,
-      activo = true
+      sede_destino_id = null
     } = filters;
 
     const offset = (parseInt(page) - 1) * parseInt(limit);
@@ -1540,9 +1569,7 @@ class RemitoService {
         estado: remito.estado
       });
 
-      // 2. Verificar si el PDF existe
       // 2. Verificar si el PDF existe en Storage
-      const nombreArchivo = pdfService.generarNombreArchivo(remito.numero_remito, false);
       let rutaArchivo;
 
       try {
@@ -1624,7 +1651,7 @@ class RemitoService {
         try {
           const res = await pdfService.downloadArchivoPDF(remitoCompleto.numero_remito, false);
           pdfBufferSolicitante = res.buffer;
-        } catch (err) { }
+        } catch (err) { /* sin PDF descargable: el mail sale con el link */ }
 
         await emailService.enviarAlSolicitante(remitoCompleto, rutaArchivo, urlConfirmacion, pdfBufferSolicitante);
 

@@ -89,6 +89,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Rate limiting - más permisivo para autenticación
 app.use('/api/auth/', authLimiter);
+app.use('/api/autogestion/', authLimiter);
 // Rate limiting general para otras rutas
 app.use('/api/', generalLimiter);
 
@@ -184,6 +185,12 @@ const initializeRoutes = async () => {
 
   // Novedades de movimiento de personal (sync Entra ID) - solo super_admin
   await loadRoutes('./modules/novedadesPersonal/routes/index.js', '/api/novedades-personal');
+
+  // Autogestión de pedidos de equipos (login propio con Entra ID)
+  await loadRoutes('./modules/autogestion/routes/index.js', '/api/autogestion');
+
+  // Organigrama de puestos (RRHH e Infraestructura)
+  await loadRoutes('./modules/puestos/routes/index.js', '/api/puestos');
 
   // Rutas de solicitudes de compra de equipos
   await loadRoutes('./modules/solicitudesCompra/routes/catalogoEquipoRoutes.js', '/api/catalogo-equipos');

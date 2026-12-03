@@ -2,7 +2,6 @@
 import roleService from '../services/roleService.js';
 import { error } from '../../../shared/utils/response.js';
 import logger from '../../../shared/utils/logger.js';
-import { Personal, Rol } from '../../../models/index.js';
 
 /**
  * Middleware para verificar permisos específicos
@@ -110,77 +109,6 @@ const enrichUserWithRole = (req, res, next) => {
 };
 
 /**
- * Middleware para verificar que el usuario tiene un rol específico en base de datos
- * Verifica contra la tabla Personal.rol_id
- * @param {string|string[]} roleNames - Nombre del rol o array de nombres de roles permitidos
- */
-const requireDatabaseRole = (roleNames) => {
-  // Personal y Rol ya importados al inicio del archivo
-
-  return async (req, res, next) => {
-    try {
-      if (!req.user) {
-        return error(res, 'Usuario no autenticado', 401);
-      }
-
-      // Normalizar roleNames a array
-      const allowedRoles = Array.isArray(roleNames) ? roleNames : [roleNames];
-
-      // Buscar el usuario en base de datos por email
-      const personal = await Personal.findOne({
-        where: { email: req.user.email.toLowerCase(), activo: true },
-        include: [{
-          model: Rol,
-          as: 'rol',
-          attributes: ['id', 'nombre']
-        }]
-      });
-
-      if (!personal) {
-        logger.warn('Personal no encontrado para email:', {
-          email: req.user.email,
-          userId: req.user.id
-        });
-        return error(res, 'Usuario no registrado en el sistema', 404);
-      }
-
-      // Verificar si tiene alguno de los roles requeridos
-      const hasRequiredRole = personal.rol && allowedRoles.includes(personal.rol.nombre);
-
-      if (!hasRequiredRole) {
-        logger.warn('Acceso denegado por rol insuficiente en BD:', {
-          email: req.user.email,
-          rolesRequeridos: allowedRoles,
-          rolActual: personal.rol?.nombre || 'ninguno'
-        });
-
-        const rolesMessage = allowedRoles.length === 1
-          ? `Se requiere el rol "${allowedRoles[0]}"`
-          : `Se requiere uno de los roles: ${allowedRoles.join(', ')}`;
-
-        return error(res, `${rolesMessage} para acceder a este recurso`, 403);
-      }
-
-      // Agregar información al request
-      req.user.personalId = personal.id;
-      req.user.databaseRole = personal.rol.nombre;
-      req.user.personalData = personal;
-
-      logger.info('Acceso autorizado por rol de BD:', {
-        email: req.user.email,
-        rol: personal.rol.nombre,
-        personalId: personal.id
-      });
-
-      next();
-    } catch (err) {
-      logger.error('Error en middleware de rol de base de datos:', err);
-      return error(res, 'Error al verificar rol', 500);
-    }
-  };
-};
-
-/**
  * Grupos con acceso a los módulos legacy (sedes, personal, inventario, remitos,
  * proveedores, visitas, crm, asignaciones, etc). RRHH y Compras solo tienen
  * acceso al módulo de Solicitudes de Compra y al catálogo de equipos.
@@ -231,7 +159,6 @@ export {
   requirePermission,
   requireRole,
   enrichUserWithRole,
-  requireDatabaseRole,
   requireGroup,
   requireLegacyAccess,
   LEGACY_AREA_GROUPS
@@ -241,7 +168,6 @@ export default {
   requirePermission,
   requireRole,
   enrichUserWithRole,
-  requireDatabaseRole,
   requireGroup,
   requireLegacyAccess,
   LEGACY_AREA_GROUPS

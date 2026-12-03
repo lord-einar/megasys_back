@@ -46,7 +46,7 @@ const validarPersonalCreate = [
   body('telefono')
     .optional({ checkFalsy: true })
     .trim()
-    .matches(/^[\+]?[0-9\s\-\(\)]+$/)
+    .matches(/^[+]?[0-9\s\-()]+$/)
     .withMessage('Formato de teléfono no válido'),
 
   body('sedes')
@@ -103,7 +103,7 @@ const validarPersonalUpdate = [
   body('telefono')
     .optional({ checkFalsy: true })
     .trim()
-    .matches(/^[\+]?[0-9\s\-\(\)]+$/)
+    .matches(/^[+]?[0-9\s\-()]+$/)
     .withMessage('Formato de teléfono no válido'),
 
   body('rol_id')

@@ -1,24 +1,13 @@
-import { Personal } from '../../../models/index.js';
+import destinatariosService from '../../../shared/services/destinatariosService.js';
 import emailService from '../../../shared/services/emailService.js';
 import logger from '../../../shared/utils/logger.js';
-
-const GROUP_TO_PRIVILEGIO = {
-  infraestructura: 'super_admin',
-  rrhh: 'rrhh',
-  compras: 'compras'
-};
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
 class SolicitudAsignacionNotificationService {
+  // Miembros del grupo de Azure del área (ADR 0006)
   async obtenerDestinatarios(grupo) {
-    const privilegio = GROUP_TO_PRIVILEGIO[grupo];
-    if (!privilegio) return [];
-    const usuarios = await Personal.findAll({
-      where: { activo: true, privilegio_app: privilegio },
-      attributes: ['email']
-    });
-    return [...new Set(usuarios.map(u => u.email).filter(Boolean))];
+    return destinatariosService.porArea(grupo);
   }
 
   buildHtml(solicitud, titulo, mensaje) {

@@ -1,4 +1,5 @@
-import { Personal, Inventario } from '../../../models/index.js';
+import { Inventario } from '../../../models/index.js';
+import destinatariosService from '../../../shared/services/destinatariosService.js';
 import emailService from '../../../shared/services/emailService.js';
 import logger from '../../../shared/utils/logger.js';
 
@@ -20,13 +21,10 @@ class StockAlertService {
 
   async enviarAlerta(marca, modelo, disponibles) {
     try {
-      const [comprasPersonal, infraPersonal] = await Promise.all([
-        Personal.findAll({ where: { activo: true, privilegio_app: 'compras' }, attributes: ['email'] }),
-        Personal.findAll({ where: { activo: true, privilegio_app: 'super_admin' }, attributes: ['email'] })
+      const [to, cc] = await Promise.all([
+        destinatariosService.porArea('compras'),
+        destinatariosService.porArea('infraestructura')
       ]);
-
-      const to = [...new Set(comprasPersonal.map(p => p.email).filter(Boolean))];
-      const cc = [...new Set(infraPersonal.map(p => p.email).filter(Boolean))];
 
       if (!to.length) {
         logger.warn('StockAlert: sin destinatarios de Compras para la alerta', { marca, modelo });

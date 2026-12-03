@@ -25,7 +25,7 @@ class InventarioService {
 
     const itemExistente = await Inventario.findOne({ where: whereClause });
     if (itemExistente) {
-      throw new Error(`Ya existe un item con el número de serie \"${numeroSerie}\". Los números de serie deben ser únicos.`);
+      throw new Error(`Ya existe un item con el número de serie "${numeroSerie}". Los números de serie deben ser únicos.`);
     }
   }
 
@@ -39,7 +39,7 @@ class InventarioService {
 
     const itemExistente = await Inventario.findOne({ where: whereClause });
     if (itemExistente) {
-      throw new Error(`Ya existe un equipo con el IMEI \"${imei}\" en el sistema.`);
+      throw new Error(`Ya existe un equipo con el IMEI "${imei}" en el sistema.`);
     }
   }
 
